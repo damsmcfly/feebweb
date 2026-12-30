@@ -1,0 +1,272 @@
+package app.beefdroid
+
+import android.app.Activity
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowInsets
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import app.beefdroid.core.Playback
+import app.beefdroid.core.Playlist
+import app.beefdroid.ui.FILL
+import app.beefdroid.ui.FilesScreen
+import app.beefdroid.ui.PlayingScreen
+import app.beefdroid.ui.PlaylistsScreen
+import app.beefdroid.ui.QueueScreen
+import app.beefdroid.ui.Screen
+import app.beefdroid.ui.ServerScreen
+import app.beefdroid.ui.WRAP
+import app.beefdroid.ui.column
+import app.beefdroid.ui.dp
+import app.beefdroid.ui.icon
+import app.beefdroid.ui.iconButton
+import app.beefdroid.ui.label
+import app.beefdroid.ui.put
+import app.beefdroid.ui.row
+import app.beefdroid.ui.tint
+
+class MainActivity : Activity(), Player.Listener {
+    private class Tab(val icon: Int, val title: Int, val screen: Screen) {
+        lateinit var image: ImageView
+        lateinit var text: TextView
+        lateinit var button: View
+    }
+
+    private lateinit var tabs: List<Tab>
+    private lateinit var playlistsScreen: PlaylistsScreen
+    private lateinit var serverScreen: ServerScreen
+    private lateinit var content: FrameLayout
+    private lateinit var status: TextView
+    private lateinit var retry: View
+    private lateinit var miniPlayer: LinearLayout
+    private lateinit var miniTitle: TextView
+    private lateinit var miniArtist: TextView
+    private lateinit var miniButton: ImageView
+    private lateinit var topBar: View
+    private lateinit var tabBar: View
+    private var selected = 0
+    private var started = false
+    private var choosingServer = false
+    private var shownServer: String? = null
+
+    /** The playlist shown on the playlists tab. */
+    val selectedPlaylist: Playlist? get() = playlistsScreen.playlist
+
+    private val screen get() = if (choosingServer) serverScreen else tabs[selected].screen
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        playlistsScreen = PlaylistsScreen(this)
+        serverScreen = ServerScreen(this)
+        tabs = listOf(
+            Tab(R.drawable.ic_note, R.string.playing, PlayingScreen(this)),
+            Tab(R.drawable.ic_list, R.string.playlists, playlistsScreen),
+            Tab(R.drawable.ic_queue, R.string.queue, QueueScreen(this)),
+            Tab(R.drawable.ic_folder, R.string.files, FilesScreen(this))
+        )
+        selected = savedInstanceState?.getInt("tab") ?: 0
+        choosingServer = Player.server == null || savedInstanceState?.getBoolean("servers") == true
+        shownServer = Player.server?.url
+        setContentView(build())
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", selected)
+        outState.putBoolean("servers", choosingServer)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        PlaybackService.dismissed = false
+        Player.addListener(this)
+        Player.onError = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+        Player.acquire(this)
+        playlistsScreen.outdated = true
+        showScreen()
+        PlaybackService.startIfUseful(this)
+    }
+
+    override fun onStop() {
+        started = false
+        Player.removeListener(this)
+        Player.onError = null
+        Player.release(this)
+        super.onStop()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            screen.back() -> {}
+            choosingServer && Player.server != null -> closeServers()
+            !choosingServer && selected != 0 -> select(0)
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
+    }
+
+    /** Volume keys control the computer while the app is open, even if nothing is playing yet. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val direction = volumeDirection(keyCode)
+        if (direction == 0) return super.onKeyDown(keyCode, event)
+        Player.changeVolume(direction)
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent) =
+        if (volumeDirection(keyCode) != 0) true else super.onKeyUp(keyCode, event)
+
+    private fun volumeDirection(keyCode: Int) = when {
+        choosingServer || Player.connection != Player.Connection.ON -> 0
+        keyCode == KeyEvent.KEYCODE_VOLUME_UP -> 1
+        keyCode == KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+        else -> 0
+    }
+
+    fun isShowing(s: Screen) = started && screen === s
+
+    fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    fun closeServers() {
+        choosingServer = false
+        showScreen()
+    }
+
+    // --- Player ---
+
+    override fun onPlayerChanged(change: Player.Change) {
+        if (Player.server?.url != shownServer) {
+            shownServer = Player.server?.url
+            tabs.forEach { it.screen.reset() }
+            if (shownServer == null && !choosingServer) {
+                choosingServer = true
+                showScreen()
+            }
+        }
+        screen.update(change)
+        if (change == Player.Change.TRACKS && screen !== playlistsScreen) playlistsScreen.outdated = true
+        when (change) {
+            Player.Change.CONNECTION -> showStatus()
+            Player.Change.PLAYER -> {
+                showStatus()
+                showMiniPlayer()
+                PlaybackService.startIfUseful(this)
+            }
+            else -> {}
+        }
+    }
+
+    private fun showStatus() {
+        val failed = Player.connection == Player.Connection.FAILED
+        status.text = when (Player.connection) {
+            Player.Connection.ON -> listOf(Player.state?.playerTitle.orEmpty(), Player.server?.label.orEmpty())
+                .filter { it.isNotEmpty() }.joinToString(" · ")
+            Player.Connection.CONNECTING -> getString(R.string.connecting)
+            Player.Connection.FAILED -> Player.connectionError
+            Player.Connection.OFF -> ""
+        }
+        status.setTextColor(getColor(if (failed) R.color.accent else R.color.text_dim))
+        status.maxLines = if (failed) 4 else 1
+        retry.visibility = if (failed) View.VISIBLE else View.GONE
+    }
+
+    private fun showMiniPlayer() {
+        val state = Player.state
+        val item = state?.item
+        miniPlayer.visibility = if (item != null && selected != 0 && !choosingServer) View.VISIBLE else View.GONE
+        if (item == null) return
+        miniTitle.text = item.title
+        miniArtist.text = item.artist
+        val playing = state.playback == Playback.PLAYING
+        miniButton.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        miniButton.contentDescription = getString(if (playing) R.string.pause else R.string.play)
+    }
+
+    // --- Layout ---
+
+    private fun select(index: Int) {
+        selected = index
+        showScreen()
+    }
+
+    private fun showScreen() {
+        val view = screen.view
+        if (content.getChildAt(0) !== view) {
+            content.removeAllViews()
+            content.addView(view, FrameLayout.LayoutParams(FILL, FILL))
+        }
+        topBar.visibility = if (choosingServer) View.GONE else View.VISIBLE
+        tabBar.visibility = topBar.visibility
+        tabs.forEachIndexed { i, tab ->
+            val color = if (i == selected) R.color.accent else R.color.text_dim
+            tab.image.tint(color)
+            tab.text.setTextColor(getColor(color))
+            tab.button.isSelected = i == selected
+        }
+        screen.show()
+        showStatus()
+        showMiniPlayer()
+    }
+
+    private fun build(): View {
+        val c = this
+        content = FrameLayout(c)
+        status = label(13f, R.color.text_dim)
+        retry = iconButton(R.drawable.ic_refresh, R.string.retry) { Player.reconnect() }
+        topBar = row {
+            setPadding(c.dp(20), c.dp(4), c.dp(4), 0)
+            put(status, 0, WRAP, 1f)
+            put(retry, 48, 48)
+            put(iconButton(R.drawable.ic_settings, R.string.servers, R.color.text_dim) { choosingServer = true; showScreen() }, 48, 48)
+        }
+        miniTitle = label(15f)
+        miniArtist = label(13f, R.color.text_dim)
+        miniButton = iconButton(R.drawable.ic_play, R.string.play) { Player.run { it.playPause() } }
+        miniPlayer = row {
+            setBackgroundColor(getColor(R.color.surface))
+            setPadding(c.dp(20), c.dp(6), c.dp(4), c.dp(6))
+            put(column { put(miniTitle, FILL); put(miniArtist, FILL) }, 0, WRAP, 1f)
+            put(miniButton, 48, 48)
+            put(iconButton(R.drawable.ic_next, R.string.next) { Player.run { it.next() } }, 48, 48)
+            setOnClickListener { select(0) }
+        }
+        tabBar = row {
+            tabs.forEachIndexed { i, tab ->
+                tab.image = icon(tab.icon)
+                tab.text = label(12f).apply { setText(tab.title); gravity = Gravity.CENTER }
+                tab.button = put(column {
+                    gravity = Gravity.CENTER
+                    put(tab.image, 24, 24)
+                    put(tab.text, FILL)
+                    setOnClickListener { select(i) }
+                }, 0, 60, 1f)
+            }
+        }
+        return column {
+            setBackgroundColor(getColor(R.color.background))
+            put(topBar, FILL)
+            put(content, FILL, 0, 1f)
+            put(miniPlayer, FILL)
+            put(tabBar, FILL)
+            setOnApplyWindowInsetsListener { v, insets ->
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                    v.setPadding(i.left, i.top, i.right, i.bottom)
+                    WindowInsets.CONSUMED
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                    @Suppress("DEPRECATION")
+                    insets.consumeSystemWindowInsets()
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,37 @@
+# Beefdroid
+
+An Android remote for foobar2000 and DeaDBeeF, using the HTTP API of the
+[Beefweb](https://github.com/hyperblast/beefweb) plugin. Unofficial; not affiliated with Beefweb's author.
+
+Android 8.0 or later. Beefweb 0.9 or later is recommended: older versions have no cover art and no queue.
+
+## On the computer
+
+1. Install Beefweb in foobar2000 or DeaDBeeF.
+2. In its settings, allow remote connections and add your music folders (needed for the Files tab).
+3. If the phone can't connect, allow port 8880 through the computer's firewall.
+
+## Building the APK
+
+**With GitHub:** put this folder in a repository. The "Build APK" workflow runs on every push; download
+`beefdroid-apk` from the finished run on the Actions tab, unzip it and open the APK on the phone.
+
+**With Android Studio:** open this folder and press Run.
+
+**On the command line** (JDK 17 and the Android SDK): `./gradlew assembleDebug`
+
+`app/debug.keystore` is a throwaway key which lets new builds install over old ones. It is not secret.
+Use a private key of your own if you publish the app.
+
+## Security
+
+Beefweb uses plain HTTP, so its password can be read by others on the same network. Don't expose port 8880
+to the internet; use a VPN or an HTTPS reverse proxy (https:// addresses work). Passwords are
+stored in the app's private storage and excluded from backups.
+
+## Code
+
+- `core/`: API client, JSON, network search. Plain Kotlin, covered by the unit tests.
+- `Player.kt`: connection and state, updated live through Beefweb's event stream.
+- `PlaybackService.kt`: lock screen, notification, headset buttons, volume keys.
+- `ui/`: the screens. No libraries besides Android itself.

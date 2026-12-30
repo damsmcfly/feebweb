@@ -1,0 +1,125 @@
+package app.beefdroid.ui
+
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.FrameLayout
+import app.beefdroid.MainActivity
+import app.beefdroid.Player
+import app.beefdroid.R
+import app.beefdroid.core.FsEntry
+
+/** Browses the music folders which are set up in beefweb's own settings. */
+class FilesScreen(activity: MainActivity) : Screen(activity) {
+    /** A folder on the way to the current one, with its scroll position. [entry] is null for the list of roots. */
+    private class Level(val entry: FsEntry?) {
+        var entries: List<FsEntry>? = null
+        var position = 0
+        var offset = 0
+    }
+
+    private val title = activity.label(20f, bold = true)
+    private val up = activity.iconButton(R.drawable.ic_back, R.string.back) { back() }
+    private val list = activity.list()
+    private val empty = EmptyView(activity)
+    private val adapter = FileAdapter()
+    private val levels = arrayListOf(Level(null))
+    private val level get() = levels.last()
+
+    override val view: View = activity.column {
+        val c = activity
+        put(c.row {
+            setPadding(c.dp(4), c.dp(8), c.dp(4), c.dp(8))
+            minimumHeight = c.dp(64)
+            put(up, 48, 48)
+            put(title, 0, WRAP, 1f).setPadding(c.dp(16), 0, c.dp(8), 0)
+            put(c.iconButton(R.drawable.ic_refresh, R.string.refresh) { load(level) }, 48, 48)
+        }, FILL)
+        val frame = FrameLayout(c)
+        frame.addView(list)
+        frame.addView(empty)
+        list.emptyView = empty
+        list.adapter = adapter
+        list.setOnItemClickListener { _, _, i, _ ->
+            val entry = adapter.getItem(i)
+            if (entry.isDirectory) open(entry) else showMenu(entry)
+        }
+        list.setOnItemLongClickListener { _, _, i, _ -> showMenu(adapter.getItem(i)); true }
+        put(frame, FILL, 0, 1f)
+    }
+
+    override fun show() = display()
+
+    override fun update(change: Player.Change) {
+        // The first attempt may have been made before the player was reachable
+        if (change == Player.Change.CONNECTION && Player.connection == Player.Connection.ON && level.entries == null) load(level)
+    }
+
+    override fun reset() {
+        levels.clear()
+        levels += Level(null)
+        display()
+    }
+
+    override fun back(): Boolean {
+        if (levels.size == 1) return false
+        levels.removeAt(levels.lastIndex)
+        display()
+        return true
+    }
+
+    private fun open(entry: FsEntry) {
+        level.position = list.firstVisiblePosition
+        level.offset = list.getChildAt(0)?.top ?: 0
+        levels += Level(entry)
+        display()
+    }
+
+    private fun display() {
+        up.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
+        title.text = level.entry?.name ?: activity.getString(R.string.files)
+        if (level.entries == null) load(level)
+        adapter.notifyDataSetChanged()
+        list.setSelectionFromTop(level.position, level.offset)
+    }
+
+    private fun load(target: Level) {
+        empty.show(activity.getString(R.string.loading))
+        Player.load({ if (target.entry == null) it.roots() else it.entries(target.entry.path) }, { entries ->
+            target.entries = entries
+            if (target === level) {
+                empty.show(activity.getString(if (target.entry == null) R.string.no_roots else R.string.empty_folder))
+                adapter.notifyDataSetChanged()
+            }
+        }) { message -> if (target === level) empty.show(message) }
+    }
+
+    private fun showMenu(entry: FsEntry) {
+        val playlist = activity.selectedPlaylist ?: return activity.toast(R.string.no_playlist)
+        fun add(replace: Boolean, play: Boolean) =
+            Player.run({ activity.toast(R.string.added) }) { it.addFiles(playlist.id, entry.path, replace, play) }
+        activity.menu(
+            entry.name + " → " + playlist.title,
+            R.string.add_and_play to { add(replace = false, play = true) },
+            R.string.add_to_playlist to { add(replace = false, play = false) },
+            R.string.replace_and_play to {
+                activity.confirm(activity.getString(R.string.replace_question, playlist.title), R.string.replace) { add(replace = true, play = true) }
+            }
+        )
+    }
+
+    private inner class FileAdapter : BaseAdapter() {
+        override fun getCount() = level.entries?.size ?: 0
+        override fun getItem(position: Int) = level.entries!![position]
+        override fun getItemId(position: Int) = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView as? RowView ?: RowView(activity, R.drawable.ic_add)
+            val entry = getItem(position)
+            row.bind(entry.name, "", "", if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_note)
+            row.button?.contentDescription = activity.getString(R.string.add_to_playlist)
+            row.button?.setOnClickListener { showMenu(entry) }
+            return row
+        }
+    }
+}

@@ -1,0 +1,203 @@
+package app.beefdroid.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+enum class Playback { STOPPED, PLAYING, PAUSED }
+
+/** Player volume. Percentages use the same dB curve as beefweb's own web UI. */
+data class Volume(
+    val type: String,
+    val min: Double,
+    val max: Double,
+    val value: Double,
+    val isMuted: Boolean
+) {
+    /** True for outputs which only support "louder" and "quieter". */
+    val isStepOnly get() = type == "upDown"
+
+    val percent: Int
+        get() = when {
+            isStepOnly -> 0
+            type == "db" -> if (value <= min) 0 else (100 * 2.0.pow(value / 10)).roundToInt().coerceIn(0, 100)
+            max <= min -> 0
+            else -> (100 * (value - min) / (max - min)).roundToInt().coerceIn(0, 100)
+        }
+
+    fun valueForPercent(percent: Int): Double {
+        val p = percent.coerceIn(0, 100)
+        return when {
+            type != "db" -> min + (max - min) * p / 100.0
+            p == 0 -> min
+            else -> (10 * ln(p / 100.0) / ln(2.0)).coerceIn(min, max)
+        }
+    }
+}
+
+data class ActiveItem(
+    val playlistId: String,
+    val playlistIndex: Int,
+    val index: Int,
+    val position: Double,
+    val duration: Double,
+    val columns: List<String>
+) {
+    val title get() = columns.column(0)
+    val artist get() = columns.column(1)
+    val album get() = columns.column(2)
+
+    /** Identifies the track, but not the position inside it. */
+    val key get() = "$playlistId/$index/${columns.joinToString("\u0000")}"
+}
+
+/** Something like shuffle, repeat or "stop after current". [enumNames] is null for on/off options. */
+data class PlayerOption(val id: String, val name: String, val enumNames: List<String>?, val value: Int) {
+    val valueName get() = if (enumNames == null) (if (value != 0) "On" else "Off") else enumNames.getOrElse(value) { "" }
+}
+
+data class PlayerState(
+    val playerTitle: String,
+    val playback: Playback,
+    val volume: Volume,
+    val item: ActiveItem?,
+    val options: List<PlayerOption>
+)
+
+data class Playlist(
+    val id: String,
+    val index: Int,
+    val title: String,
+    val isCurrent: Boolean,
+    val itemCount: Int,
+    val totalTime: Double
+)
+
+data class Track(val index: Int, val columns: List<String>) {
+    val title get() = columns.column(0)
+    val artist get() = columns.column(1)
+    val album get() = columns.column(2)
+    val length get() = columns.column(3)
+
+    fun matches(words: List<String>) = words.all { w -> columns.any { it.contains(w, ignoreCase = true) } }
+}
+
+data class TrackPage(val offset: Int, val totalCount: Int, val tracks: List<Track>)
+
+data class QueueItem(val playlistId: String, val itemIndex: Int, val columns: List<String>) {
+    val title get() = columns.column(0)
+    val artist get() = columns.column(1)
+}
+
+data class FsEntry(val name: String, val path: String, val isDirectory: Boolean)
+
+data class OutputDevice(val typeId: String, val typeName: String, val id: String, val name: String)
+
+data class Outputs(val devices: List<OutputDevice>, val activeIndex: Int)
+
+/** Partial answer: anything that was not asked for is null. */
+data class Update(val player: PlayerState?, val playlists: List<Playlist>?, val queue: List<QueueItem>?)
+
+/** foobar2000 formats missing fields as "?". */
+private fun List<String>.column(i: Int) = getOrElse(i) { "" }.let { if (it == "?") "" else it }
+
+fun formatTime(seconds: Double): String {
+    if (seconds.isNaN() || seconds < 0) return "0:00"
+    val s = seconds.toLong()
+    val mm = s / 60 % 60
+    val ss = (s % 60).toString().padStart(2, '0')
+    return if (s >= 3600) "${s / 3600}:${mm.toString().padStart(2, '0')}:$ss" else "$mm:$ss"
+}
+
+internal object Parse {
+    fun strings(a: JSONArray?): List<String> =
+        if (a == null) emptyList() else List(a.length()) { a.optString(it) }
+
+    fun <T> list(a: JSONArray?, f: (JSONObject) -> T): List<T> =
+        if (a == null) emptyList() else List(a.length()) { f(a.getJSONObject(it)) }
+
+    fun player(o: JSONObject): PlayerState {
+        val v = o.optJSONObject("volume") ?: JSONObject()
+        val item = o.optJSONObject("activeItem")?.let {
+            ActiveItem(
+                it.optString("playlistId"), it.optInt("playlistIndex", -1), it.optInt("index", -1),
+                it.optDouble("position", 0.0), it.optDouble("duration", 0.0), strings(it.optJSONArray("columns"))
+            )
+        }
+        val playback = when (o.optString("playbackState")) {
+            "playing" -> Playback.PLAYING
+            "paused" -> Playback.PAUSED
+            else -> Playback.STOPPED
+        }
+        return PlayerState(
+            playerTitle = o.optJSONObject("info")?.optString("title").orEmpty(),
+            playback = playback,
+            volume = Volume(
+                v.optString("type"), v.optDouble("min", 0.0), v.optDouble("max", 100.0),
+                v.optDouble("value", 0.0), v.optBoolean("isMuted")
+            ),
+            item = item?.takeIf { playback != Playback.STOPPED },
+            options = options(o)
+        )
+    }
+
+    private fun options(o: JSONObject): List<PlayerOption> {
+        val options = o.optJSONArray("options")
+        if (options != null) return list(options) {
+            if (it.optString("type") == "bool")
+                PlayerOption(it.getString("id"), it.optString("name"), null, if (it.optBoolean("value")) 1 else 0)
+            else
+                PlayerOption(it.getString("id"), it.optString("name"), strings(it.optJSONArray("enumNames")), it.optInt("value"))
+        }
+        // beefweb versions which predate the options list
+        val modes = o.optJSONArray("playbackModes") ?: return emptyList()
+        return listOf(PlayerOption(LEGACY_MODE, "Playback order", strings(modes), o.optInt("playbackMode")))
+    }
+
+    fun playlist(o: JSONObject) = Playlist(
+        o.getString("id"), o.optInt("index"), o.optString("title"), o.optBoolean("isCurrent"),
+        o.optInt("itemCount"), o.optDouble("totalTime", 0.0)
+    )
+
+    fun page(o: JSONObject): TrackPage {
+        val offset = o.optInt("offset")
+        val items = list(o.optJSONArray("items")) { strings(it.optJSONArray("columns")) }
+        return TrackPage(offset, o.optInt("totalCount"), items.mapIndexed { i, c -> Track(offset + i, c) })
+    }
+
+    fun update(o: JSONObject) = Update(
+        o.optJSONObject("player")?.let(::player),
+        o.optJSONArray("playlists")?.let { list(it, ::playlist) },
+        o.optJSONArray("playQueue")?.let { a ->
+            list(a) { QueueItem(it.optString("playlistId"), it.optInt("itemIndex"), strings(it.optJSONArray("columns"))) }
+        }
+    )
+
+    /** Folders first, both groups sorted by name, hidden and obviously non-audio files left out. */
+    fun entries(a: JSONArray?): List<FsEntry> =
+        list(a) { FsEntry(it.optString("name"), it.optString("path"), it.optString("type") == "D") }
+            .filter { it.isDirectory || it.name.substringAfterLast('.', "").lowercase() !in NOT_AUDIO }
+            .filter { !it.name.startsWith(".") }
+            .sortedWith(compareBy<FsEntry> { !it.isDirectory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
+    fun outputs(o: JSONObject): Outputs {
+        val devices = list(o.optJSONArray("types")) { t ->
+            list(t.optJSONArray("devices")) { d ->
+                OutputDevice(t.optString("id"), t.optString("name"), d.optString("id"), d.optString("name"))
+            }
+        }.flatten()
+        val active = o.optJSONObject("active")
+        return Outputs(devices, devices.indexOfFirst {
+            it.typeId == active?.optString("typeId") && it.id == active.optString("deviceId")
+        })
+    }
+
+    const val LEGACY_MODE = "\u0000playbackMode"
+
+    private val NOT_AUDIO = setOf(
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "pdf", "txt", "log", "nfo", "ini", "db", "md5", "sfv",
+        "accurip", "htm", "html", "url", "lnk", "doc", "docx", "zip", "rar", "7z", "exe", "lrc"
+    )
+}

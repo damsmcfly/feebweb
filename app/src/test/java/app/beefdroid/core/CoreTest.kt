@@ -1,0 +1,197 @@
+package app.beefdroid.core
+
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.IOException
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+class CoreTest {
+    private class Reply(val status: Int, val type: String, val body: ByteArray, val chunks: List<String>? = null)
+
+    /** Just enough HTTP to stand in for beefweb. Replies follow the JSON written by beefweb's player_api_json.cpp. */
+    private val replies = HashMap<String, Reply>()
+    private val requests = CopyOnWriteArrayList<String>()
+    private val headers = CopyOnWriteArrayList<String>()
+    private val socket = ServerSocket(0)
+
+    init {
+        thread(isDaemon = true) {
+            while (true) {
+                val s = try { socket.accept() } catch (e: IOException) { break }
+                thread(isDaemon = true) { s.use(::serve) }
+            }
+        }
+    }
+
+    private fun serve(s: Socket) {
+        val input = s.getInputStream()
+        fun line(): String {
+            val b = StringBuilder()
+            while (true) { val c = input.read(); if (c < 0 || c == '\n'.code) break; if (c != '\r'.code) b.append(c.toChar()) }
+            return b.toString()
+        }
+        val first = line()
+        if (first.isEmpty()) return
+        var length = 0
+        while (true) {
+            val h = line()
+            if (h.isEmpty()) break
+            headers += h
+            if (h.startsWith("Content-Length:", true)) length = h.substringAfter(':').trim().toInt()
+        }
+        val body = String(ByteArray(length) { input.read().toByte() }, Charsets.UTF_8)
+        val (method, target) = first.split(' ')
+        requests += ("$method ${URLDecoder.decode(target, "UTF-8")} $body").trim()
+        val r = replies["$method ${target.substringBefore('?')}"] ?: Reply(404, "application/json", """{"error":{"message":"nope"}}""".toByteArray())
+        val out = s.getOutputStream()
+        val len = if (r.chunks == null) "Content-Length: ${r.body.size}\r\n" else ""
+        out.write("HTTP/1.1 ${r.status} X\r\nContent-Type: ${r.type}\r\n${len}Connection: close\r\n\r\n".toByteArray())
+        r.chunks?.forEach { out.write(it.toByteArray()); out.flush(); Thread.sleep(20) }
+        out.write(r.body)
+        out.flush()
+    }
+
+    private fun reply(key: String, json: String, status: Int = 200) {
+        replies[key] = Reply(status, "application/json", json.toByteArray())
+    }
+
+    private fun client(user: String = "", password: String = "") =
+        BeefwebClient(Server("http://127.0.0.1:${socket.localPort}/", user, password))
+
+    @After fun stop() = socket.close()
+
+    private val player = """{"info":{"name":"foobar2000","title":"foobar2000","version":"2.1","pluginVersion":"0.10"},
+        "playbackState":"playing","volume":{"type":"db","min":-100.0,"max":0.0,"value":-10.0,"isMuted":false},
+        "activeItem":{"index":3,"position":12.5,"duration":200.0,"playlistId":"p1","playlistIndex":0,"columns":["Été, encore","?","Disque"]},
+        "options":[{"id":"playbackOrder","name":"Playback order","type":"enum","value":1,"enumNames":["Default","Repeat (playlist)"]},
+        {"id":"stopAfterCurrentTrack","name":"Stop after current track","type":"bool","value":true}],
+        "permissions":{"changePlaylists":true}}"""
+
+    @Test fun addresses() {
+        assertEquals("http://192.168.1.5:8880/", Server.normalize(" 192.168.1.5 "))
+        assertEquals("http://mypc:9000/", Server.normalize("mypc:9000"))
+        assertEquals("http://192.168.1.5:8880/", Server.normalize("http://192.168.1.5:8880/#/playlists"))
+        assertEquals("https://music.example.org/beef/", Server.normalize("https://music.example.org/beef"))
+        assertEquals("http://[fe80::1]:8880/", Server.normalize("[fe80::1]"))
+        for (bad in listOf("", "my pc", "ftp://x", "http://", "http://a:b@host", "pc:99999")) assertNull(bad, Server.normalize(bad))
+    }
+
+    @Test fun volumeCurveMatchesWebUi() {
+        val v = Volume("db", -100.0, 0.0, -10.0, false)
+        assertEquals(50, v.percent)
+        assertEquals(-10.0, v.valueForPercent(50), 0.001)
+        assertEquals(0.0, v.valueForPercent(100), 0.001)
+        assertEquals(-100.0, v.valueForPercent(0), 0.001)
+        for (p in 0..100) assertEquals(p, v.copy(value = v.valueForPercent(p)).percent)
+        assertEquals(30, Volume("linear", 0.0, 50.0, 15.0, false).percent)
+    }
+
+    @Test fun parsesPlayer() {
+        reply("GET /api/query", """{"player":$player,"playlists":[{"id":"p1","index":0,"title":"A","isCurrent":true,"itemCount":4,"totalTime":800.0}],
+            "playQueue":[{"playlistId":"p1","playlistIndex":0,"itemIndex":2,"columns":["T","X"]}]}""")
+        val u = client().query(player = true, playlists = true, queue = true)
+        val p = u.player!!
+        assertEquals("foobar2000", p.playerTitle)
+        assertEquals(Playback.PLAYING, p.playback)
+        assertEquals("Été, encore", p.item!!.title)
+        assertEquals("", p.item!!.artist)
+        assertEquals("Repeat (playlist)", p.options[0].valueName)
+        assertEquals("On", p.options[1].valueName)
+        assertEquals("p1", u.playlists!!.single().id)
+        assertEquals(2, u.queue!!.single().itemIndex)
+        assertEquals(
+            "GET /api/query?player=true&trcolumns=%title%,%artist%,%album%&playlists=true&playQueue=true&qcolumns=%title%,%artist%",
+            requests.single()
+        )
+    }
+
+    @Test fun olderServersWithoutOptions() {
+        reply("GET /api/player", """{"player":{"playbackState":"stopped","playbackMode":1,"playbackModes":["Default","Random"],
+            "volume":{"type":"linear","min":0,"max":100,"value":40,"isMuted":true},"activeItem":{"index":-1,"columns":[]}}}""")
+        reply("POST /api/player", "", 204)
+        val p = client().playerState()
+        assertNull(p.item)
+        assertEquals("Random", p.options.single().valueName)
+        client().setOption(p.options.single(), 0)
+        assertEquals("""POST /api/player {"playbackMode":0}""", requests.last())
+    }
+
+    @Test fun commandsMatchTheApi() {
+        for (path in listOf("player", "player/next", "player/play/p1/7", "playqueue/add", "playlists/p1/items/add", "outputs/active"))
+            reply("POST /api/$path", "", 204)
+        val c = client()
+        c.next()
+        assertEquals("POST /api/player/next", requests.last())
+        c.playItem("p1", 7)
+        assertEquals("POST /api/player/play/p1/7", requests.last())
+        c.setOption(PlayerOption("stopAfterCurrentTrack", "", null, 0), 1)
+        assertEquals("""POST /api/player {"options":[{"id":"stopAfterCurrentTrack","value":true}]}""", requests.last().sorted())
+        c.enqueue("p1", 4)
+        assertTrue(""""plref":"p1"""" in requests.last() && """"itemIndex":4""" in requests.last())
+        c.addFiles("p1", "C:\\Musique\\Été", replace = false, play = true)
+        assertTrue("""C:\\Musique\\Été""" in requests.last())
+    }
+
+    /** JSON key order depends on the library, so compare against the order used above. */
+    private fun String.sorted() = replace("""{"value":true,"id":"stopAfterCurrentTrack"}""", """{"id":"stopAfterCurrentTrack","value":true}""")
+
+    @Test fun tracksAndFiles() {
+        reply("GET /api/playlists/p1/items/100:2", """{"playlistItems":{"offset":100,"totalCount":250,"items":[{"columns":["a","b","c","1:00"]},{"columns":["d","e","f","2:00"]}]}}""")
+        val page = client().tracks("p1", 100, 2)
+        assertEquals(250, page.totalCount)
+        assertEquals(listOf(100, 101), page.tracks.map { it.index })
+        assertTrue(page.tracks[1].matches(listOf("D", "f")))
+        reply("GET /api/browser/entries", """{"pathSeparator":"\\","entries":[{"name":"b.flac","path":"C:\\b.flac","type":"F"},{"name":"cover.jpg","path":"C:\\cover.jpg","type":"F"},{"name":"Z","path":"C:\\Z","type":"D"}]}""")
+        assertEquals(listOf("Z", "b.flac"), client().entries("C:\\Mu & co").map { it.name })
+        assertEquals("GET /api/browser/entries?path=C:\\Mu & co", requests.last())
+    }
+
+    @Test fun outputs() {
+        reply("GET /api/outputs", """{"outputs":{"active":{"typeId":"o","deviceId":"2"},"types":[{"id":"o","name":"Output","devices":[{"id":"1","name":"A"},{"id":"2","name":"B"}]}]}}""")
+        val o = client().outputs()
+        assertEquals("B", o.devices[o.activeIndex].name)
+    }
+
+    @Test fun errorsAndPassword() {
+        reply("GET /api/player", """{"error":{"message":"Authentication required"}}""", 401)
+        try { client("me", "pässword").playerState(); fail() } catch (e: ApiException) {
+            assertEquals(401, e.status)
+            assertEquals("Authentication required", e.message)
+        }
+        assertTrue(headers.any { it.endsWith("Basic bWU6cMOkc3N3b3Jk") })
+        assertTrue(Discovery.probe("127.0.0.1", socket.localPort)!!.needsPassword)
+        replies["GET /api/player"] = Reply(200, "text/html", "<html>".toByteArray())
+        try { client().playerState(); fail() } catch (e: IOException) { assertTrue("isn't Beefweb" in e.message!!) }
+    }
+
+    @Test fun artwork() {
+        assertNull(client().currentArtwork())
+        val bytes = ByteArray(300) { it.toByte() }
+        replies["GET /api/artwork/current"] = Reply(200, "image/jpeg", bytes)
+        assertArrayEquals(bytes, client().currentArtwork())
+    }
+
+    @Test fun eventStream() {
+        replies["GET /api/query/events"] = Reply(200, "text/event-stream", ByteArray(0), listOf(
+            "data: {\"player\":true,\"playlists\":true}\n\n", ": ping\n\n", "data: {\"play", "er\":true}\n\n"
+        ))
+        val events = ArrayList<Set<String>>()
+        try { client().listen({}, { events += it }); fail() } catch (e: IOException) { }
+        assertEquals(listOf(setOf("player", "playlists"), setOf("player")), events)
+    }
+
+    @Test fun times() {
+        assertEquals("0:00", formatTime(-1.0))
+        assertEquals("3:05", formatTime(185.9))
+        assertEquals("1:01:01", formatTime(3661.0))
+    }
+}

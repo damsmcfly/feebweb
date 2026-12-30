@@ -1,0 +1,205 @@
+package app.beefdroid.ui
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import app.beefdroid.R
+
+const val FILL = ViewGroup.LayoutParams.MATCH_PARENT
+const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+fun Context.column(build: LinearLayout.() -> Unit = {}) =
+    LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; build() }
+
+fun Context.row(build: LinearLayout.() -> Unit = {}) =
+    LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; build() }
+
+/** Adds a child; sizes other than [FILL] and [WRAP] are in dp. */
+fun <V : View> LinearLayout.put(view: V, width: Int = WRAP, height: Int = WRAP, weight: Float = 0f): V {
+    fun px(v: Int) = if (v > 0) context.dp(v) else v
+    addView(view, LinearLayout.LayoutParams(px(width), px(height), weight))
+    return view
+}
+
+fun Context.label(size: Float = 16f, color: Int = R.color.text, bold: Boolean = false, lines: Int = 1) =
+    TextView(this).apply {
+        textSize = size
+        setTextColor(context.getColor(color))
+        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        maxLines = lines
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+fun Context.rounded(color: Int, radius: Int) = GradientDrawable().apply {
+    setColor(getColor(color))
+    cornerRadius = dp(radius).toFloat()
+}
+
+private fun Context.ripple(content: GradientDrawable?, radius: Int) =
+    RippleDrawable(ColorStateList.valueOf(getColor(R.color.ripple)), content, rounded(R.color.text, radius))
+
+fun Context.icon(image: Int, tint: Int = R.color.text) = ImageView(this).apply {
+    setImageResource(image)
+    tint(tint)
+    scaleType = ImageView.ScaleType.CENTER
+}
+
+fun ImageView.tint(color: Int) { imageTintList = ColorStateList.valueOf(context.getColor(color)) }
+
+/** An icon that can be pressed. Give it at least 48 dp. */
+fun Context.iconButton(image: Int, description: Int, tint: Int = R.color.text, action: () -> Unit) =
+    icon(image, tint).apply {
+        contentDescription = getString(description)
+        background = ripple(null, 28)
+        setOnClickListener { action() }
+    }
+
+fun Context.button(text: Int, primary: Boolean = true, action: () -> Unit) =
+    label(15f, if (primary) R.color.on_accent else R.color.text, bold = true).apply {
+        setText(text)
+        gravity = Gravity.CENTER
+        minHeight = dp(48)
+        setPadding(dp(20), 0, dp(20), 0)
+        background = ripple(rounded(if (primary) R.color.accent else R.color.surface, 24), 24)
+        setOnClickListener { action() }
+    }
+
+fun Context.input(hint: Int, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply {
+    setHint(hint)
+    inputType = type
+    textSize = 16f
+    setTextColor(context.getColor(R.color.text))
+    setHintTextColor(context.getColor(R.color.text_dim))
+    background = rounded(R.color.surface, 12)
+    minHeight = dp(52)
+    setPadding(dp(16), 0, dp(16), 0)
+}
+
+fun Context.list() = ListView(this).apply {
+    divider = null
+    dividerHeight = 0
+    clipToPadding = false
+    isVerticalFadingEdgeEnabled = false
+    setPadding(0, 0, 0, dp(12))
+}
+
+/** A two-line list row, reused by every list in the app. */
+class RowView(context: Context, trailing: Int = 0) : LinearLayout(context) {
+    val icon = context.icon(R.drawable.ic_note, R.color.text_dim)
+    val title = context.label(16f)
+    val subtitle = context.label(13f, R.color.text_dim)
+    val side = context.label(13f, R.color.text_dim)
+    val button = if (trailing != 0) context.icon(trailing, R.color.text_dim) else null
+
+    init {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = context.dp(60)
+        setPadding(context.dp(20), context.dp(8), context.dp(if (button != null) 4 else 20), context.dp(8))
+        put(icon, 24, 24)
+        put(context.column {
+            setPadding(context.dp(16), 0, context.dp(12), 0)
+            put(title, FILL)
+            put(subtitle, FILL)
+        }, 0, WRAP, 1f)
+        put(side)
+        if (button != null) {
+            button.background = RippleDrawable(ColorStateList.valueOf(context.getColor(R.color.ripple)), null, null)
+            // Keeps clicks on the row itself working inside a ListView
+            button.isFocusable = false
+            put(button, 48, 48)
+        }
+    }
+
+    fun bind(titleText: String, subtitleText: String, sideText: String = "", iconImage: Int = 0, active: Boolean = false) {
+        title.text = titleText
+        title.setTextColor(context.getColor(if (active) R.color.accent else R.color.text))
+        subtitle.text = subtitleText
+        subtitle.visibility = if (subtitleText.isEmpty()) View.GONE else View.VISIBLE
+        side.text = sideText
+        icon.visibility = if (iconImage == 0) View.GONE else View.VISIBLE
+        if (iconImage != 0) icon.setImageResource(iconImage)
+        icon.tint(if (active) R.color.accent else R.color.text_dim)
+    }
+}
+
+/** Message in the middle of an empty list, with an optional button. */
+class EmptyView(context: Context) : LinearLayout(context) {
+    private val text = context.label(15f, R.color.text_dim, lines = 8).apply { gravity = Gravity.CENTER }
+    private val slot = FrameLayout(context)
+
+    init {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(context.dp(32), context.dp(32), context.dp(32), context.dp(32))
+        put(text)
+        slot.setPadding(0, context.dp(20), 0, 0)
+        put(slot)
+    }
+
+    fun show(message: String, button: View? = null) {
+        text.text = message
+        slot.removeAllViews()
+        if (button != null) slot.addView(button)
+    }
+}
+
+// --- Dialogs. All of them do nothing if the activity is already gone ---
+
+private val Activity.usable get() = !isFinishing && !isDestroyed
+
+fun Activity.menu(title: String, vararg items: Pair<Int, () -> Unit>) {
+    if (!usable) return
+    AlertDialog.Builder(this).setTitle(title)
+        .setItems(items.map { getString(it.first) }.toTypedArray<CharSequence>()) { _, i -> items[i].second() }
+        .show()
+}
+
+fun Activity.choose(title: String, names: List<String>, selected: Int, chosen: (Int) -> Unit) {
+    if (!usable) return
+    AlertDialog.Builder(this).setTitle(title)
+        .setSingleChoiceItems(names.toTypedArray<CharSequence>(), selected) { d, i -> d.dismiss(); chosen(i) }
+        .setNegativeButton(R.string.cancel, null)
+        .show()
+}
+
+fun Activity.confirm(message: String, action: Int, confirmed: () -> Unit) {
+    if (!usable) return
+    AlertDialog.Builder(this).setMessage(message)
+        .setPositiveButton(action) { _, _ -> confirmed() }
+        .setNegativeButton(R.string.cancel, null)
+        .show()
+}
+
+fun Activity.ask(title: Int, initial: String, done: (String) -> Unit) {
+    if (!usable) return
+    val field = input(R.string.playlist_name, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+    field.setText(initial)
+    field.setSelection(initial.length)
+    val frame = FrameLayout(this)
+    frame.setPadding(dp(20), dp(12), dp(20), 0)
+    frame.addView(field)
+    AlertDialog.Builder(this).setTitle(title).setView(frame)
+        .setPositiveButton(R.string.ok) { _, _ ->
+            val text = field.text.toString().trim()
+            if (text.isNotEmpty()) done(text)
+        }
+        .setNegativeButton(R.string.cancel, null)
+        .show()
+}

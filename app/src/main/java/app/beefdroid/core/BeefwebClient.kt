@@ -1,0 +1,228 @@
+package app.beefdroid.core
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Base64
+
+class ApiException(val status: Int, message: String) : IOException(message)
+
+/** Blocking client for the beefweb HTTP API. Never call it on the main thread. */
+class BeefwebClient(val server: Server) {
+
+    // --- Player ---
+
+    fun query(player: Boolean, playlists: Boolean, queue: Boolean): Update {
+        val params = ArrayList<Pair<String, String>>()
+        if (player) { params += "player" to "true"; params += "trcolumns" to columns(ACTIVE_COLUMNS) }
+        if (playlists) params += "playlists" to "true"
+        if (queue) { params += "playQueue" to "true"; params += "qcolumns" to columns(QUEUE_COLUMNS) }
+        return Parse.update(getJson("api/query", params))
+    }
+
+    fun playerState(): PlayerState = Parse.player(getJson("api/player").getJSONObject("player"))
+
+    fun playPause() = post("api/player/play-pause")
+    fun play() = post("api/player/play")
+    fun pause() = post("api/player/pause")
+    fun stop() = post("api/player/stop")
+    fun next() = post("api/player/next")
+    fun previous() = post("api/player/previous")
+    fun playItem(playlist: String, index: Int) = post("api/player/play/${path(playlist)}/$index")
+
+    fun seek(seconds: Double) = post("api/player", JSONObject().put("position", seconds))
+    fun setVolume(value: Double) = post("api/player", JSONObject().put("volume", value))
+    fun setMuted(muted: Boolean) = post("api/player", JSONObject().put("isMuted", muted))
+    fun volumeUp() = post("api/player/volume/up")
+    fun volumeDown() = post("api/player/volume/down")
+
+    fun setOption(option: PlayerOption, value: Int) {
+        if (option.id == Parse.LEGACY_MODE) return post("api/player", JSONObject().put("playbackMode", value))
+        val o = JSONObject().put("id", option.id)
+        if (option.enumNames == null) o.put("value", value != 0) else o.put("value", value)
+        post("api/player", JSONObject().put("options", JSONArray().put(o)))
+    }
+
+    /** Cover of the current track, or null if there is none. */
+    fun currentArtwork(): ByteArray? = try {
+        val c = open("api/artwork/current")
+        try { checkStatus(c); readAll(c.inputStream, MAX_ARTWORK) } finally { c.disconnect() }
+    } catch (e: ApiException) {
+        if (e.status == 404) null else throw e
+    }
+
+    // --- Playlists ---
+
+    fun tracks(playlist: String, offset: Int, count: Int): TrackPage = Parse.page(
+        getJson("api/playlists/${path(playlist)}/items/$offset:$count", listOf("columns" to columns(TRACK_COLUMNS)))
+            .getJSONObject("playlistItems")
+    )
+
+    fun addPlaylist(title: String): Playlist =
+        Parse.playlist(JSONObject(request("api/playlists/add", emptyList(), JSONObject().put("title", title), true)))
+
+    fun renamePlaylist(id: String, title: String) = post("api/playlists/${path(id)}", JSONObject().put("title", title))
+    fun removePlaylist(id: String) = post("api/playlists/remove/${path(id)}")
+    fun clearPlaylist(id: String) = post("api/playlists/${path(id)}/clear")
+    fun sortPlaylist(id: String, by: String) = post("api/playlists/${path(id)}/items/sort", JSONObject().put("by", by))
+    fun shufflePlaylist(id: String) = post("api/playlists/${path(id)}/items/sort", JSONObject().put("random", true))
+    fun removeTrack(playlist: String, index: Int) =
+        post("api/playlists/${path(playlist)}/items/remove", JSONObject().put("items", JSONArray().put(index)))
+
+    fun addFiles(playlist: String, path: String, replace: Boolean, play: Boolean) = post(
+        "api/playlists/${path(playlist)}/items/add",
+        // Adding a big folder takes a while: let the player finish in the background
+        JSONObject().put("items", JSONArray().put(path)).put("replace", replace).put("play", play).put("async", true)
+    )
+
+    // --- Queue, files, outputs ---
+
+    fun enqueue(playlist: String, index: Int) =
+        post("api/playqueue/add", JSONObject().put("plref", playlist).put("itemIndex", index))
+    fun removeFromQueue(queueIndex: Int) = post("api/playqueue/remove", JSONObject().put("queueIndex", queueIndex))
+    fun clearQueue() = post("api/playqueue/clear")
+
+    fun roots(): List<FsEntry> = Parse.entries(getJson("api/browser/roots").optJSONArray("roots"))
+    fun entries(path: String): List<FsEntry> =
+        Parse.entries(getJson("api/browser/entries", listOf("path" to path)).optJSONArray("entries"))
+
+    fun outputs(): Outputs = Parse.outputs(getJson("api/outputs").getJSONObject("outputs"))
+    fun setOutput(device: OutputDevice) =
+        post("api/outputs/active", JSONObject().put("typeId", device.typeId).put("deviceId", device.id))
+
+    // --- Live events ---
+
+    /**
+     * Opens the event stream and blocks, calling [onEvent] with the names of the things which changed.
+     * The first event names everything. [onOpen] receives a handle that ends the stream when closed.
+     */
+    fun listen(onOpen: (AutoCloseable) -> Unit, onEvent: (Set<String>) -> Unit) {
+        val c = open(
+            "api/query/events",
+            listOf("player", "playlists", "playlistItems", "playQueue").map { it to "true" }
+        )
+        c.readTimeout = EVENT_TIMEOUT
+        c.setRequestProperty("Accept", "text/event-stream")
+        c.setRequestProperty("Accept-Encoding", "identity")
+        onOpen(AutoCloseable { c.disconnect() })
+        try {
+            checkStatus(c)
+            val reader = c.inputStream.bufferedReader()
+            val data = StringBuilder()
+            while (true) {
+                val line = reader.readLine() ?: throw IOException("The player closed the connection")
+                if (line.startsWith("data:")) {
+                    data.append(line, 5, line.length)
+                } else if (line.isEmpty() && data.isNotEmpty()) {
+                    val o = json(data.toString())
+                    data.setLength(0)
+                    val names = o.keys().asSequence().filter { o.optBoolean(it) }.toSet()
+                    if (names.isNotEmpty()) onEvent(names)
+                }
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    // --- Plumbing ---
+
+    private fun getJson(path: String, params: List<Pair<String, String>> = emptyList()) =
+        json(request(path, params, null, false))
+
+    private fun post(path: String, body: JSONObject? = null) { request(path, emptyList(), body, true) }
+
+    private fun json(text: String) = try {
+        JSONObject(text)
+    } catch (e: JSONException) {
+        throw IOException("This address answers, but it isn't Beefweb", e)
+    }
+
+    private fun request(path: String, params: List<Pair<String, String>>, body: JSONObject?, post: Boolean): String {
+        val c = open(path, params)
+        try {
+            if (post) {
+                val bytes = body?.toString()?.toByteArray() ?: ByteArray(0)
+                c.requestMethod = "POST"
+                c.doOutput = true
+                // A fixed length also stops HttpURLConnection from silently sending "next track" twice
+                c.setFixedLengthStreamingMode(bytes.size)
+                if (body != null) c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(bytes) }
+            }
+            checkStatus(c)
+            return String(readAll(c.inputStream, MAX_JSON), Charsets.UTF_8)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun open(path: String, params: List<Pair<String, String>> = emptyList()): HttpURLConnection {
+        val query = params.joinToString("&") { "${it.first}=${encode(it.second)}" }
+        val url = URL(server.url + path + if (query.isEmpty()) "" else "?$query")
+        val c = url.openConnection() as HttpURLConnection
+        c.connectTimeout = CONNECT_TIMEOUT
+        c.readTimeout = READ_TIMEOUT
+        c.useCaches = false
+        // Redirects could carry the password to another host
+        c.instanceFollowRedirects = false
+        if (server.user.isNotEmpty() || server.password.isNotEmpty()) {
+            val token = Base64.getEncoder().encodeToString("${server.user}:${server.password}".toByteArray())
+            c.setRequestProperty("Authorization", "Basic $token")
+        }
+        return c
+    }
+
+    private fun checkStatus(c: HttpURLConnection) {
+        val status = c.responseCode
+        if (status in 200..299) return
+        if (status in 300..399) {
+            throw ApiException(status, "This address redirects to ${c.getHeaderField("Location")}. Use that one instead.")
+        }
+        val message = try {
+            c.errorStream?.let { JSONObject(String(readAll(it, MAX_ERROR), Charsets.UTF_8)) }
+                ?.optJSONObject("error")?.optString("message")
+        } catch (e: Exception) {
+            null
+        }
+        throw ApiException(status, if (message.isNullOrEmpty()) "The player answered with error $status" else message)
+    }
+
+    private fun readAll(input: InputStream, limit: Int): ByteArray = input.use {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val n = it.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            if (out.size() > limit) throw IOException("The answer is too big")
+        }
+        out.toByteArray()
+    }
+
+    companion object {
+        private const val CONNECT_TIMEOUT = 5_000
+        private const val READ_TIMEOUT = 20_000
+        /** The server pings every 15 seconds. */
+        private const val EVENT_TIMEOUT = 40_000
+        private const val MAX_JSON = 64 * 1024 * 1024
+        private const val MAX_ARTWORK = 32 * 1024 * 1024
+        private const val MAX_ERROR = 64 * 1024
+
+        private val ACTIVE_COLUMNS = listOf("%title%", "%artist%", "%album%")
+        private val QUEUE_COLUMNS = listOf("%title%", "%artist%")
+        private val TRACK_COLUMNS = listOf("%title%", "%artist%", "%album%", "%length%")
+
+        internal fun columns(list: List<String>) =
+            list.joinToString(",") { it.replace("\\", "\\\\").replace(",", "\\,") }
+
+        private fun encode(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        private fun path(s: String) = encode(s)
+    }
+}
