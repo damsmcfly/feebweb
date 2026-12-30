@@ -45,7 +45,27 @@ class CoverView(context: Context) : ImageView(context) {
     }
 }
 
-/** Keeps the track details right below the cover, and centers both in the available space. */
+/** Shows [child] as a centered square, as big as fits. */
+class SquareFrame(context: Context, private val child: View) : ViewGroup(context) {
+    init { addView(child) }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        val spec = MeasureSpec.makeMeasureSpec(min(width, height), MeasureSpec.EXACTLY)
+        child.measure(spec, spec)
+        setMeasuredDimension(width, height)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val size = child.measuredWidth
+        val left = (r - l - size) / 2
+        val top = (b - t - size) / 2
+        child.layout(left, top, left + size, top + size)
+    }
+}
+
+/** Keeps the track details right below the cover, which may use the full width, and centers both in the available space. */
 class CoverWithDetails(context: Context, private val cover: View, private val details: View) : ViewGroup(context) {
     private val gap = context.dp(16)
 

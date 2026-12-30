@@ -29,6 +29,12 @@ class BeefwebClient(val server: Server) {
 
     fun playerState(): PlayerState = Parse.player(getJson("api/player").getJSONObject("player"))
 
+    /** Facts about the current track, or null if there is none. */
+    fun currentDetails(): TrackDetails? {
+        val player = getJson("api/player", listOf("columns" to columns(TrackDetails.COLUMNS))).getJSONObject("player")
+        return Parse.player(player).item?.let { TrackDetails.of(it.columns) }
+    }
+
     fun playPause() = post("api/player/play-pause")
     fun play() = post("api/player/play")
     fun pause() = post("api/player/pause")
@@ -246,7 +252,7 @@ class BeefwebClient(val server: Server) {
         private const val MAX_ARTWORK = 32 * 1024 * 1024
         private const val MAX_ERROR = 64 * 1024
 
-        private val ACTIVE_COLUMNS = listOf("%title%", "%artist%", "%album%")
+        private val ACTIVE_COLUMNS = listOf("%title%", "%artist%", "%album%", "%date%")
         private val QUEUE_COLUMNS = listOf("%title%", "%artist%")
         private val TRACK_COLUMNS = listOf("%title%", "%artist%", "%album%", "%length%")
 

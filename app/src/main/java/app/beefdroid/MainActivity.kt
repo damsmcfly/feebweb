@@ -41,6 +41,7 @@ class MainActivity : Activity(), Player.Listener {
     }
 
     private lateinit var tabs: List<Tab>
+    private lateinit var playingScreen: PlayingScreen
     private lateinit var playlistsScreen: PlaylistsScreen
     private lateinit var serverScreen: ServerScreen
     private lateinit var settingsScreen: SettingsScreen
@@ -68,11 +69,12 @@ class MainActivity : Activity(), Player.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         theme.applyStyle(Settings.accent.style, true)
+        playingScreen = PlayingScreen(this)
         playlistsScreen = PlaylistsScreen(this)
         serverScreen = ServerScreen(this)
         settingsScreen = SettingsScreen(this)
         tabs = listOf(
-            Tab(R.drawable.ic_note, R.string.playing, PlayingScreen(this)),
+            Tab(R.drawable.ic_note, R.string.playing, playingScreen),
             Tab(R.drawable.ic_list, R.string.playlists, playlistsScreen),
             Tab(R.drawable.ic_queue, R.string.queue, QueueScreen(this)),
             Tab(R.drawable.ic_folder, R.string.files, FilesScreen(this))
@@ -111,6 +113,11 @@ class MainActivity : Activity(), Player.Listener {
         Player.onError = null
         Player.release(this)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        playingScreen.close()
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")

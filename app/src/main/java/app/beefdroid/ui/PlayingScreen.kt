@@ -21,11 +21,16 @@ import app.beefdroid.core.formatTime
 
 class PlayingScreen(activity: MainActivity) : Screen(activity) {
     private val cover = CoverView(activity)
+    private val info = DetailsView(activity)
+    private val coverFrame = FrameLayout(activity)
+    private var infoKey: String? = null
+    private var viewer: ArtworkViewer? = null
     private val title = activity.label(22f, bold = true, lines = 2)
     private val artist = activity.label(16f, R.color.accent)
     private val album = activity.label(14f, R.color.text_dim)
     private val elapsed = activity.label(12f, R.color.text_dim)
     private val duration = activity.label(12f, R.color.text_dim)
+    private val infoButton = activity.iconButton(R.drawable.ic_info, R.string.info) { toggleInfo() }
     private val seek = activity.slider(R.string.position, SEEK_STEPS)
     private val playPause = activity.iconButton(R.drawable.ic_play, R.string.play, R.color.on_accent) { Player.run { it.playPause() } }
     private val mute = activity.iconButton(R.drawable.ic_mute, R.string.mute) { Player.toggleMute() }
@@ -71,21 +76,39 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         playPause.background = c.rounded(R.color.accent, 36)
 
         val landscape = c.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val details = c.column {
-            put(title, FILL)
-            put(artist, FILL).setPadding(0, c.dp(2), 0, 0)
-            put(album, FILL)
+        coverFrame.addView(cover, FrameLayout.LayoutParams(FILL, FILL, Gravity.CENTER))
+        coverFrame.addView(info, FrameLayout.LayoutParams(FILL, FILL))
+        coverFrame.contentDescription = c.getString(R.string.enlarge)
+        coverFrame.setOnClickListener { enlarge() }
+        info.visibility = View.GONE
+        info.onTap { toggleInfo() }
+        for (text in listOf(elapsed, duration, volumeText)) {
+            text.minWidth = c.dp(36)
+            // Digits of equal width, so that the sliders don't move
+            text.fontFeatureSettings = "tnum"
+        }
+        duration.gravity = Gravity.END
+        volumeText.gravity = Gravity.END
+        // Icons have 12 dp of air inside their buttons: with 12 dp of padding they line up with the text at 24 dp
+        val details = c.row {
+            setPadding(c.dp(if (landscape) 12 else 24), 0, c.dp(if (landscape) 0 else 12), 0)
+            put(c.column {
+                put(title, FILL)
+                put(artist, FILL).setPadding(0, c.dp(2), 0, 0)
+                put(album, FILL)
+            }, 0, WRAP, 1f)
+            put(infoButton, 48, 48)
         }
         val controls = c.column {
-            setPadding(c.dp(24), 0, c.dp(24), c.dp(8))
+            setPadding(c.dp(12), 0, c.dp(12), c.dp(8))
             if (landscape) {
                 put(details, FILL)
                 put(View(c), FILL, 12)
             }
-            put(seek, FILL)
             put(c.row {
-                setPadding(c.dp(16), 0, c.dp(16), 0)
-                put(elapsed, 0, WRAP, 1f)
+                setPadding(c.dp(12), 0, c.dp(12), 0)
+                put(elapsed)
+                put(seek, 0, WRAP, 1f)
                 put(duration)
             }, FILL)
             put(View(c), FILL, 8)
@@ -102,23 +125,22 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
                 put(c.iconButton(R.drawable.ic_stop, R.string.stop) { Player.run { it.stop() } }, 48, 48)
             }, FILL)
             put(View(c), FILL, 12)
-            put(volume, FILL)
-            put(steps, FILL)
             put(c.row {
-                setPadding(c.dp(4), 0, c.dp(16), 0)
+                setPadding(0, 0, c.dp(12), 0)
                 put(mute, 48, 48)
-                put(View(c), 0, 1, 1f)
+                put(volume, 0, WRAP, 1f)
+                put(steps, 0, WRAP, 1f)
                 put(volumeText)
             }, FILL)
         }
         return if (landscape) c.row {
             val frame = FrameLayout(c)
             frame.setPadding(c.dp(24), c.dp(8), 0, c.dp(16))
-            frame.addView(cover, FrameLayout.LayoutParams(FILL, FILL, Gravity.CENTER))
+            frame.addView(SquareFrame(c, coverFrame), FrameLayout.LayoutParams(FILL, FILL))
             put(frame, 0, FILL, 2f)
             put(ScrollView(c).apply { isFillViewport = true; controls.gravity = Gravity.CENTER_VERTICAL; addView(controls) }, 0, FILL, 3f)
         } else c.column {
-            put(CoverWithDetails(c, cover, details).apply { setPadding(c.dp(24), c.dp(8), c.dp(24), c.dp(8)) }, FILL, 0, 1f)
+            put(CoverWithDetails(c, coverFrame, details).apply { setPadding(0, c.dp(8), 0, c.dp(8)) }, FILL, 0, 1f)
             put(controls, FILL)
         }
     }
@@ -127,6 +149,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         update(Player.Change.PLAYER)
         update(Player.Change.ARTWORK)
         cover.invalidateOutline()
+        info.invalidateOutline()
     }
 
     override fun update(change: Player.Change) {
@@ -142,7 +165,11 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         val item = state?.item
         title.text = item?.title ?: activity.getString(R.string.nothing_playing)
         artist.text = item?.artist
-        album.text = item?.album
+        album.text = if (item == null) "" else item.album + if (item.year.isEmpty()) "" else " (${item.year})"
+        infoButton.visibility = if (item == null) View.INVISIBLE else View.VISIBLE
+        if (info.visibility == View.VISIBLE && item?.key != infoKey) {
+            if (item == null) toggleInfo() else loadInfo()
+        }
         val playing = state?.playback == Playback.PLAYING
         playPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         playPause.contentDescription = activity.getString(if (playing) R.string.pause else R.string.play)
@@ -155,6 +182,35 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         if (!changingVolume) volume.progress = Player.volumePercent
         volumeText.text = if (v == null || v.isStepOnly) "" else "${Player.volumePercent} %"
         tick.run()
+    }
+
+    override fun back(): Boolean {
+        if (info.visibility != View.VISIBLE) return false
+        toggleInfo()
+        return true
+    }
+
+    fun close() { viewer?.dismiss() }
+
+    private fun enlarge() {
+        val art = Player.artwork ?: return
+        viewer?.dismiss()
+        viewer = ArtworkViewer(activity, art).also { it.show() }
+    }
+
+    private fun toggleInfo() {
+        val visible = info.visibility != View.VISIBLE
+        info.visibility = if (visible) View.VISIBLE else View.GONE
+        infoButton.tint(if (visible) R.color.accent else R.color.text)
+        if (visible) loadInfo()
+    }
+
+    private fun loadInfo() {
+        val key = Player.state?.item?.key
+        infoKey = key
+        Player.load({ it.currentDetails() }, { if (key == infoKey && it != null) info.show(it) }) {
+            if (key == infoKey) info.message(it)
+        }
     }
 
     private fun showPosition() {

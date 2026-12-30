@@ -53,6 +53,7 @@ data class ActiveItem(
     val title get() = columns.column(0)
     val artist get() = columns.column(1)
     val album get() = columns.column(2)
+    val year get() = yearOf(columns.column(3))
 
     /** Identifies the track, but not the position inside it. */
     val key get() = "$playlistId/$index/${columns.joinToString("\u0000")}"
@@ -61,6 +62,45 @@ data class ActiveItem(
 /** Something like shuffle, repeat or "stop after current". [enumNames] is null for on/off options. */
 data class PlayerOption(val id: String, val name: String, val enumNames: List<String>?, val value: Int) {
     val valueName get() = if (enumNames == null) (if (value != 0) "On" else "Off") else enumNames.getOrElse(value) { "" }
+}
+
+/** What the info panel shows. Anything unknown is empty. */
+data class TrackDetails(
+    val title: String,
+    val artist: String,
+    /** Only if it differs from the artist */
+    val albumArtist: String,
+    val album: String,
+    val track: String,
+    val disc: String,
+    val year: String,
+    val genre: String,
+    val specs: String
+) {
+    companion object {
+        internal val COLUMNS = listOf(
+            "%title%", "%artist%", "%album artist%", "%album%", "%tracknumber%", "%totaltracks%", "%discnumber%",
+            "%totaldiscs%", "%date%", "%genre%", "%codec%", "%bitrate%", "%samplerate%", "%__bitspersample%"
+        )
+
+        internal fun of(c: List<String>): TrackDetails {
+            fun number(value: String, total: String) = if (value.isEmpty() || total.isEmpty()) value else "$value / $total"
+            val rate = c.column(12).toIntOrNull()?.let {
+                "${if (it % 1000 == 0) (it / 1000).toString() else (it / 1000.0).toString()} kHz"
+            }
+            val specs = listOfNotNull(
+                c.column(10),
+                c.column(11).toIntOrNull()?.takeIf { it > 0 }?.let { "$it kbps" },
+                rate,
+                c.column(13).toIntOrNull()?.takeIf { it > 0 }?.let { "$it bit" }
+            )
+            return TrackDetails(
+                c.column(0), c.column(1), c.column(2).takeIf { it != c.column(1) }.orEmpty(), c.column(3),
+                number(c.column(4), c.column(5)), number(c.column(6), c.column(7)), yearOf(c.column(8)), c.column(9),
+                specs.filter { it.isNotEmpty() }.joinToString(" · ")
+            )
+        }
+    }
 }
 
 data class PlayerState(
@@ -104,6 +144,9 @@ data class Outputs(val devices: List<OutputDevice>, val activeIndex: Int)
 
 /** Partial answer: anything that was not asked for is null. */
 data class Update(val player: PlayerState?, val playlists: List<Playlist>?, val queue: List<QueueItem>?)
+
+/** Dates come as "2021", "2021-05-07" or "07/05/2021". */
+private fun yearOf(date: String) = Regex("\\d{4}").find(date)?.value.orEmpty()
 
 /** foobar2000 formats missing fields as "?". */
 private fun List<String>.column(i: Int) = getOrElse(i) { "" }.let { if (it == "?") "" else it }

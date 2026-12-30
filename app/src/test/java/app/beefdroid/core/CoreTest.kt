@@ -129,6 +129,18 @@ class CoreTest {
         assertEquals(1, requests.size)
     }
 
+    @Test fun trackDetails() {
+        fun answer(vararg columns: String) = reply("GET /api/player", """{"player":{"playbackState":"playing","activeItem":{"playlistId":"p1","index":1,"columns":[${columns.joinToString { "\"$it\"" }}]}}}""")
+        answer("Night Crusing", "Emapea", "Emapea", "Bees, Trees and Flowers", "15", "16", "1", "?", "2021-05-07", "?", "MP3", "320", "44100", "?")
+        assertEquals(
+            TrackDetails("Night Crusing", "Emapea", "", "Bees, Trees and Flowers", "15 / 16", "1", "2021", "", "MP3 · 320 kbps · 44.1 kHz"),
+            client().currentDetails()
+        )
+        answer("T", "A", "Various", "B", "?", "?", "?", "?", "?", "Jazz", "FLAC", "900", "48000", "24")
+        assertEquals(TrackDetails("T", "A", "Various", "B", "", "", "", "Jazz", "FLAC · 900 kbps · 48 kHz · 24 bit"), client().currentDetails())
+        assertEquals("2021", ActiveItem("", 0, 0, 0.0, 0.0, listOf("", "", "", "07/05/2021")).year)
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))
@@ -152,7 +164,7 @@ class CoreTest {
         assertEquals("p1", u.playlists!!.single().id)
         assertEquals(2, u.queue!!.single().itemIndex)
         assertEquals(
-            "GET /api/query?player=true&trcolumns=%title%,%artist%,%album%&playlists=true&playQueue=true&qcolumns=%title%,%artist%",
+            "GET /api/query?player=true&trcolumns=%title%,%artist%,%album%,%date%&playlists=true&playQueue=true&qcolumns=%title%,%artist%",
             requests.single()
         )
     }
