@@ -1,0 +1,43 @@
+package app.beefdroid
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+
+/** How the app looks. The computers to connect to are kept by [Player]. */
+object Settings {
+    /** Every accent is a theme overlay, so that dialogs and text fields follow it too. */
+    enum class Accent(val style: Int, val color: Int, val title: Int) {
+        RED(R.style.Accent_Red, R.color.accent_red, R.string.red),
+        ORANGE(R.style.Accent_Orange, R.color.accent_orange, R.string.orange),
+        YELLOW(R.style.Accent_Yellow, R.color.accent_yellow, R.string.yellow),
+        GREEN(R.style.Accent_Green, R.color.accent_green, R.string.green),
+        TEAL(R.style.Accent_Teal, R.color.accent_teal, R.string.teal),
+        BLUE(R.style.Accent_Blue, R.color.accent_blue, R.string.blue),
+        PURPLE(R.style.Accent_Purple, R.color.accent_purple, R.string.purple),
+        PINK(R.style.Accent_Pink, R.color.accent_pink, R.string.pink),
+        WALLPAPER(R.style.Accent_Wallpaper, R.color.accent_wallpaper, R.string.wallpaper);
+
+        companion object {
+            /** Android only shares the wallpaper's colors since version 12. */
+            val available get() = values().filter { it != WALLPAPER || Build.VERSION.SDK_INT >= 31 }
+        }
+    }
+
+    /** Half the width of the artwork, which makes it a circle. */
+    const val MAX_CORNERS = 50
+    private const val DEFAULT_CORNERS = 5
+
+    private lateinit var prefs: SharedPreferences
+
+    fun init(context: Context) { prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+
+    var accent: Accent
+        get() = Accent.available.find { it.name == prefs.getString("accent", null) } ?: Accent.RED
+        set(value) = prefs.edit().putString("accent", value.name).apply()
+
+    /** Corner radius of artwork, in percent of its size. */
+    var corners: Int
+        get() = prefs.getInt("corners", DEFAULT_CORNERS).coerceIn(0, MAX_CORNERS)
+        set(value) = prefs.edit().putInt("corners", value).apply()
+}

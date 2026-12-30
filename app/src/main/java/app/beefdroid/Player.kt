@@ -16,11 +16,13 @@ import app.beefdroid.core.Playlist
 import app.beefdroid.core.QueueItem
 import app.beefdroid.core.Server
 import app.beefdroid.core.Volume
+import app.beefdroid.ui.Thumbnails
 import org.json.JSONArray
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -104,6 +106,7 @@ object Player {
         queue = emptyList()
         artwork = null
         artworkKey = null
+        Thumbnails.clear()
         Change.values().forEach(::notify)
     }
 
@@ -228,7 +231,7 @@ object Player {
             notify(Change.ARTWORK)
             return
         }
-        load({ c -> c.currentArtwork()?.let(::decode) }, {
+        load({ c -> c.currentArtwork()?.let { decode(it, ARTWORK_SIZE) } }, {
             if (artworkKey == key) { artwork = it; notify(Change.ARTWORK) }
         }) {
             // Forgetting the key means trying again at the next event
@@ -236,7 +239,8 @@ object Player {
         }
     }
 
-    private fun decode(bytes: ByteArray): Bitmap? {
+    /** Decodes an image, scaled down so that its longer side is at most [maxSize]. */
+    fun decode(bytes: ByteArray, maxSize: Int): Bitmap? {
         val options = BitmapFactory.Options()
         options.inJustDecodeBounds = true
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
@@ -244,11 +248,11 @@ object Player {
         if (size <= 0) return null
         options.inJustDecodeBounds = false
         options.inSampleSize = 1
-        while (size / (options.inSampleSize * 2) >= ARTWORK_SIZE) options.inSampleSize *= 2
+        while (size / (options.inSampleSize * 2) >= maxSize) options.inSampleSize *= 2
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
         val largest = maxOf(decoded.width, decoded.height)
-        if (largest <= ARTWORK_SIZE) return decoded
-        val scale = ARTWORK_SIZE.toFloat() / largest
+        if (largest <= maxSize) return decoded
+        val scale = maxSize.toFloat() / largest
         return Bitmap.createScaledBitmap(
             decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true
         )
@@ -280,9 +284,14 @@ object Player {
     }
 
     /** Fetches something off the main thread. Results for a server we have left are dropped. */
-    fun <T> load(source: (BeefwebClient) -> T, done: (T) -> Unit, failed: ((String) -> Unit)? = null) {
+    fun <T> load(
+        source: (BeefwebClient) -> T,
+        done: (T) -> Unit,
+        executor: Executor = loaders,
+        failed: ((String) -> Unit)? = null
+    ) {
         val c = client ?: return
-        loaders.execute {
+        executor.execute {
             try {
                 val result = source(c)
                 main.post { if (client === c) done(result) }

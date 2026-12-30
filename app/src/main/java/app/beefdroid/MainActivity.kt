@@ -21,7 +21,9 @@ import app.beefdroid.ui.PlaylistsScreen
 import app.beefdroid.ui.QueueScreen
 import app.beefdroid.ui.Screen
 import app.beefdroid.ui.ServerScreen
+import app.beefdroid.ui.SettingsScreen
 import app.beefdroid.ui.WRAP
+import app.beefdroid.ui.color
 import app.beefdroid.ui.column
 import app.beefdroid.ui.dp
 import app.beefdroid.ui.icon
@@ -41,6 +43,7 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var tabs: List<Tab>
     private lateinit var playlistsScreen: PlaylistsScreen
     private lateinit var serverScreen: ServerScreen
+    private lateinit var settingsScreen: SettingsScreen
     private lateinit var content: FrameLayout
     private lateinit var status: TextView
     private lateinit var retry: View
@@ -52,18 +55,22 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var tabBar: View
     private var selected = 0
     private var started = false
-    private var choosingServer = false
+
+    /** A full-size screen on top of the tabs: the settings, the choice of a player, or nothing. */
+    private var page: Screen? = null
     private var shownServer: String? = null
 
     /** The playlist shown on the playlists tab. */
     val selectedPlaylist: Playlist? get() = playlistsScreen.playlist
 
-    private val screen get() = if (choosingServer) serverScreen else tabs[selected].screen
+    private val screen get() = page ?: tabs[selected].screen
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        theme.applyStyle(Settings.accent.style, true)
         playlistsScreen = PlaylistsScreen(this)
         serverScreen = ServerScreen(this)
+        settingsScreen = SettingsScreen(this)
         tabs = listOf(
             Tab(R.drawable.ic_note, R.string.playing, PlayingScreen(this)),
             Tab(R.drawable.ic_list, R.string.playlists, playlistsScreen),
@@ -71,7 +78,11 @@ class MainActivity : Activity(), Player.Listener {
             Tab(R.drawable.ic_folder, R.string.files, FilesScreen(this))
         )
         selected = savedInstanceState?.getInt("tab") ?: 0
-        choosingServer = Player.server == null || savedInstanceState?.getBoolean("servers") == true
+        page = when {
+            Player.server == null || savedInstanceState?.getString("page") == "servers" -> serverScreen
+            savedInstanceState?.getString("page") == "settings" -> settingsScreen
+            else -> null
+        }
         shownServer = Player.server?.url
         setContentView(build())
     }
@@ -79,7 +90,7 @@ class MainActivity : Activity(), Player.Listener {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("tab", selected)
-        outState.putBoolean("servers", choosingServer)
+        outState.putString("page", when (page) { serverScreen -> "servers"; settingsScreen -> "settings"; else -> null })
     }
 
     override fun onStart() {
@@ -106,8 +117,8 @@ class MainActivity : Activity(), Player.Listener {
     override fun onBackPressed() {
         when {
             screen.back() -> {}
-            choosingServer && Player.server != null -> closeServers()
-            !choosingServer && selected != 0 -> select(0)
+            page != null && Player.server != null -> closePage()
+            page == null && selected != 0 -> select(0)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
     }
@@ -124,7 +135,7 @@ class MainActivity : Activity(), Player.Listener {
         if (volumeDirection(keyCode) != 0) true else super.onKeyUp(keyCode, event)
 
     private fun volumeDirection(keyCode: Int) = when {
-        choosingServer || Player.connection != Player.Connection.ON -> 0
+        page === serverScreen || Player.connection != Player.Connection.ON -> 0
         keyCode == KeyEvent.KEYCODE_VOLUME_UP -> 1
         keyCode == KeyEvent.KEYCODE_VOLUME_DOWN -> -1
         else -> 0
@@ -134,8 +145,20 @@ class MainActivity : Activity(), Player.Listener {
 
     fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
+    fun openServers() {
+        page = serverScreen
+        showScreen()
+    }
+
+    /** Back to the tabs, or from the choice of a player to the settings. */
+    fun closePage() {
+        page = if (page === serverScreen) settingsScreen else null
+        showScreen()
+    }
+
+    /** A player was chosen: show it. */
     fun closeServers() {
-        choosingServer = false
+        page = null
         showScreen()
     }
 
@@ -145,10 +168,8 @@ class MainActivity : Activity(), Player.Listener {
         if (Player.server?.url != shownServer) {
             shownServer = Player.server?.url
             tabs.forEach { it.screen.reset() }
-            if (shownServer == null && !choosingServer) {
-                choosingServer = true
-                showScreen()
-            }
+            settingsScreen.reset()
+            if (shownServer == null && page !== serverScreen) openServers()
         }
         screen.update(change)
         if (change == Player.Change.TRACKS && screen !== playlistsScreen) playlistsScreen.outdated = true
@@ -172,7 +193,7 @@ class MainActivity : Activity(), Player.Listener {
             Player.Connection.FAILED -> Player.connectionError
             Player.Connection.OFF -> ""
         }
-        status.setTextColor(getColor(if (failed) R.color.accent else R.color.text_dim))
+        status.setTextColor(color(if (failed) R.color.accent else R.color.text_dim))
         status.maxLines = if (failed) 4 else 1
         retry.visibility = if (failed) View.VISIBLE else View.GONE
     }
@@ -180,7 +201,7 @@ class MainActivity : Activity(), Player.Listener {
     private fun showMiniPlayer() {
         val state = Player.state
         val item = state?.item
-        miniPlayer.visibility = if (item != null && selected != 0 && !choosingServer) View.VISIBLE else View.GONE
+        miniPlayer.visibility = if (item != null && selected != 0 && page == null) View.VISIBLE else View.GONE
         if (item == null) return
         miniTitle.text = item.title
         miniArtist.text = item.artist
@@ -202,12 +223,12 @@ class MainActivity : Activity(), Player.Listener {
             content.removeAllViews()
             content.addView(view, FrameLayout.LayoutParams(FILL, FILL))
         }
-        topBar.visibility = if (choosingServer) View.GONE else View.VISIBLE
+        topBar.visibility = if (page != null) View.GONE else View.VISIBLE
         tabBar.visibility = topBar.visibility
         tabs.forEachIndexed { i, tab ->
             val color = if (i == selected) R.color.accent else R.color.text_dim
             tab.image.tint(color)
-            tab.text.setTextColor(getColor(color))
+            tab.text.setTextColor(color(color))
             tab.button.isSelected = i == selected
         }
         screen.show()
@@ -224,13 +245,13 @@ class MainActivity : Activity(), Player.Listener {
             setPadding(c.dp(20), c.dp(4), c.dp(4), 0)
             put(status, 0, WRAP, 1f)
             put(retry, 48, 48)
-            put(iconButton(R.drawable.ic_settings, R.string.servers, R.color.text_dim) { choosingServer = true; showScreen() }, 48, 48)
+            put(iconButton(R.drawable.ic_settings, R.string.settings) { page = settingsScreen; showScreen() }, 48, 48)
         }
         miniTitle = label(15f)
         miniArtist = label(13f, R.color.text_dim)
         miniButton = iconButton(R.drawable.ic_play, R.string.play) { Player.run { it.playPause() } }
         miniPlayer = row {
-            setBackgroundColor(getColor(R.color.surface))
+            setBackgroundColor(color(R.color.surface))
             setPadding(c.dp(20), c.dp(6), c.dp(4), c.dp(6))
             put(column { put(miniTitle, FILL); put(miniArtist, FILL) }, 0, WRAP, 1f)
             put(miniButton, 48, 48)
@@ -250,7 +271,7 @@ class MainActivity : Activity(), Player.Listener {
             }
         }
         return column {
-            setBackgroundColor(getColor(R.color.background))
+            setBackgroundColor(color(R.color.background))
             put(topBar, FILL)
             put(content, FILL, 0, 1f)
             put(miniPlayer, FILL)

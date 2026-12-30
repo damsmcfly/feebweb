@@ -1,12 +1,9 @@
 package app.beefdroid.ui
 
 import android.content.res.Configuration
-import android.graphics.Outline
 import android.view.Gravity
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.SeekBar
 import app.beefdroid.MainActivity
@@ -15,19 +12,19 @@ import app.beefdroid.R
 import app.beefdroid.core.Playback
 import app.beefdroid.core.PlayerOption
 import app.beefdroid.core.formatTime
-import kotlin.math.min
 
 class PlayingScreen(activity: MainActivity) : Screen(activity) {
-    private val cover = Cover()
+    private val cover = CoverView(activity)
     private val title = activity.label(22f, bold = true, lines = 2)
     private val artist = activity.label(16f, R.color.accent)
     private val album = activity.label(14f, R.color.text_dim)
     private val elapsed = activity.label(12f, R.color.text_dim)
     private val duration = activity.label(12f, R.color.text_dim)
-    private val seek = SeekBar(activity)
+    private val seek = activity.slider(R.string.position, SEEK_STEPS)
     private val playPause = activity.iconButton(R.drawable.ic_play, R.string.play, R.color.on_accent) { Player.run { it.playPause() } }
     private val mute = activity.iconButton(R.drawable.ic_volume, R.string.mute) { Player.toggleMute() }
-    private val volume = SeekBar(activity)
+    private val volume = activity.slider(R.string.volume, 100)
+    private val volumeText = activity.label(12f, R.color.text_dim)
     private val steps = activity.row()
     private var seeking = false
     private var changingVolume = false
@@ -43,8 +40,6 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
 
     private fun build(): View {
         val c = activity
-        seek.max = SEEK_STEPS
-        seek.contentDescription = c.getString(R.string.position)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
@@ -56,8 +51,6 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             override fun onStopTrackingTouch(bar: SeekBar) { seeking = false; Player.seek(target(bar.progress)) }
             private fun target(progress: Int) = (Player.state?.item?.duration ?: 0.0) * progress / SEEK_STEPS
         })
-        volume.max = 100
-        volume.contentDescription = c.getString(R.string.volume)
         volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                 if (fromUser) Player.setVolumePercent(progress)
@@ -65,16 +58,23 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             override fun onStartTrackingTouch(bar: SeekBar) { changingVolume = true }
             override fun onStopTrackingTouch(bar: SeekBar) { changingVolume = false }
         })
+        steps.gravity = Gravity.CENTER
         steps.put(c.iconButton(R.drawable.ic_minus, R.string.volume_down) { Player.changeVolume(-1) }, 56, 48)
         steps.put(c.iconButton(R.drawable.ic_add, R.string.volume_up) { Player.changeVolume(1) }, 56, 48)
         playPause.background = c.rounded(R.color.accent, 36)
 
+        val landscape = c.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val details = c.column {
+            put(title, FILL)
+            put(artist, FILL).setPadding(0, c.dp(2), 0, 0)
+            put(album, FILL)
+        }
         val controls = c.column {
             setPadding(c.dp(24), 0, c.dp(24), c.dp(8))
-            put(title, FILL)
-            put(artist, FILL).setPadding(0, c.dp(4), 0, 0)
-            put(album, FILL)
-            put(View(c), FILL, 12)
+            if (landscape) {
+                put(details, FILL)
+                put(View(c), FILL, 12)
+            }
             put(seek, FILL)
             put(c.row {
                 setPadding(c.dp(16), 0, c.dp(16), 0)
@@ -95,22 +95,23 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
                 put(c.iconButton(R.drawable.ic_stop, R.string.stop) { Player.run { it.stop() } }, 48, 48)
             }, FILL)
             put(View(c), FILL, 12)
+            put(volume, FILL)
+            put(steps, FILL)
             put(c.row {
+                setPadding(c.dp(4), 0, c.dp(16), 0)
                 put(mute, 48, 48)
-                put(volume, 0, WRAP, 1f)
-                put(steps, 0, WRAP, 1f)
-                put(c.iconButton(R.drawable.ic_speaker, R.string.output) { showOutputs() }, 48, 48)
+                put(View(c), 0, 1, 1f)
+                put(volumeText)
             }, FILL)
         }
-        val coverFrame = FrameLayout(c)
-        coverFrame.setPadding(c.dp(24), c.dp(8), c.dp(24), c.dp(16))
-        coverFrame.addView(cover, FrameLayout.LayoutParams(FILL, FILL, Gravity.CENTER))
-
-        return if (c.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) c.row {
-            put(coverFrame, 0, FILL, 2f)
+        return if (landscape) c.row {
+            val frame = FrameLayout(c)
+            frame.setPadding(c.dp(24), c.dp(8), 0, c.dp(16))
+            frame.addView(cover, FrameLayout.LayoutParams(FILL, FILL, Gravity.CENTER))
+            put(frame, 0, FILL, 2f)
             put(ScrollView(c).apply { isFillViewport = true; controls.gravity = Gravity.CENTER_VERTICAL; addView(controls) }, 0, FILL, 3f)
         } else c.column {
-            put(coverFrame, FILL, 0, 1f)
+            put(CoverWithDetails(c, cover, details).apply { setPadding(c.dp(24), c.dp(8), c.dp(24), c.dp(8)) }, FILL, 0, 1f)
             put(controls, FILL)
         }
     }
@@ -118,11 +119,12 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
     override fun show() {
         update(Player.Change.PLAYER)
         update(Player.Change.ARTWORK)
+        cover.invalidateOutline()
     }
 
     override fun update(change: Player.Change) {
         when (change) {
-            Player.Change.ARTWORK -> cover.show()
+            Player.Change.ARTWORK -> cover.show(Player.artwork)
             Player.Change.PLAYER -> showState()
             else -> {}
         }
@@ -144,6 +146,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         volume.visibility = if (v?.isStepOnly == true) View.GONE else View.VISIBLE
         steps.visibility = if (v?.isStepOnly == true) View.VISIBLE else View.GONE
         if (!changingVolume) volume.progress = v?.percent ?: 0
+        volumeText.text = if (v == null || v.isStepOnly) "" else "${v.percent} %"
         tick.run()
     }
 
@@ -169,49 +172,6 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
     }
 
     private fun set(option: PlayerOption, value: Int) = Player.run { it.setOption(option, value) }
-
-    private fun showOutputs() = Player.load({ it.outputs() }, { outputs ->
-        val severalTypes = outputs.devices.distinctBy { it.typeId }.size > 1
-        activity.choose(
-            activity.getString(R.string.output),
-            outputs.devices.map { if (severalTypes) "${it.typeName}: ${it.name}" else it.name },
-            outputs.activeIndex
-        ) { i -> Player.run { it.setOutput(outputs.devices[i]) } }
-    })
-
-    /** Square, as big as fits, with rounded corners. */
-    private inner class Cover : ImageView(activity) {
-        init {
-            clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height, activity.dp(16).toFloat())
-            }
-            setBackgroundColor(activity.getColor(R.color.surface))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val size = min(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-            setMeasuredDimension(size, size)
-        }
-
-        fun show() {
-            val art = Player.artwork
-            if (art != null) {
-                imageTintList = null
-                scaleType = ScaleType.FIT_CENTER
-                setPadding(0, 0, 0, 0)
-                setImageBitmap(art)
-            } else {
-                scaleType = ScaleType.FIT_CENTER
-                val p = activity.dp(72)
-                setPadding(p, p, p, p)
-                setImageResource(R.drawable.ic_note)
-                tint(R.color.text_faint)
-            }
-        }
-    }
 
     private companion object {
         const val SEEK_STEPS = 1000

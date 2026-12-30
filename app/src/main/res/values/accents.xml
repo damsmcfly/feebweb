@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Accent" />
+    <style name="Accent.Red">
+        <item name="android:colorAccent">@color/accent_red</item>
+    </style>
+    <style name="Accent.Orange">
+        <item name="android:colorAccent">@color/accent_orange</item>
+    </style>
+    <style name="Accent.Yellow">
+        <item name="android:colorAccent">@color/accent_yellow</item>
+    </style>
+    <style name="Accent.Green">
+        <item name="android:colorAccent">@color/accent_green</item>
+    </style>
+    <style name="Accent.Teal">
+        <item name="android:colorAccent">@color/accent_teal</item>
+    </style>
+    <style name="Accent.Blue">
+        <item name="android:colorAccent">@color/accent_blue</item>
+    </style>
+    <style name="Accent.Purple">
+        <item name="android:colorAccent">@color/accent_purple</item>
+    </style>
+    <style name="Accent.Pink">
+        <item name="android:colorAccent">@color/accent_pink</item>
+    </style>
+    <style name="Accent.Wallpaper">
+        <item name="android:colorAccent">@color/accent_wallpaper</item>
+    </style>
+</resources>

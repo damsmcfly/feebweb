@@ -178,6 +178,9 @@ class CoreTest {
         val bytes = ByteArray(300) { it.toByte() }
         replies["GET /api/artwork/current"] = Reply(200, "image/jpeg", bytes)
         assertArrayEquals(bytes, client().currentArtwork())
+        replies["GET /api/artwork/p1/5"] = Reply(200, "image/jpeg", bytes)
+        assertArrayEquals(bytes, client().artwork("p1", 5))
+        assertNull(client().artwork("p1", 6))
     }
 
     @Test fun eventStream() {

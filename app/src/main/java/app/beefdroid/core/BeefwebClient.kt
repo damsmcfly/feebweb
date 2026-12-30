@@ -50,8 +50,13 @@ class BeefwebClient(val server: Server) {
     }
 
     /** Cover of the current track, or null if there is none. */
-    fun currentArtwork(): ByteArray? = try {
-        val c = open("api/artwork/current")
+    fun currentArtwork(): ByteArray? = image("api/artwork/current")
+
+    /** Cover of a track in a playlist, or null if there is none. */
+    fun artwork(playlist: String, index: Int): ByteArray? = image("api/artwork/${path(playlist)}/$index")
+
+    private fun image(path: String): ByteArray? = try {
+        val c = open(path)
         try { checkStatus(c); readAll(c.inputStream, MAX_ARTWORK) } finally { c.disconnect() }
     } catch (e: ApiException) {
         if (e.status == 404) null else throw e

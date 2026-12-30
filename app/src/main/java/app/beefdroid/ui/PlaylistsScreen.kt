@@ -303,19 +303,22 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         }
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val row = convertView as? RowView ?: RowView(activity)
+            val row = convertView as? RowView ?: RowView(activity, artwork = true)
             if (results == null) {
                 val page = position / PAGE
                 if (page !in pages || page in stale) loadPage(page)
             }
             val track = getItem(position)
             if (track == null) {
-                row.bind("…", " ")
+                row.bind("…", " ", "", R.drawable.ic_note)
+                Thumbnails.cancel(row.icon)
             } else {
                 val item = Player.state?.item
                 val active = item != null && item.index == track.index && item.playlistId == shownId
                 val details = listOf(track.artist, track.album).filter { it.isNotEmpty() }.joinToString(" · ")
-                row.bind(track.title, details, track.length, if (active) R.drawable.ic_play else R.drawable.ic_note, active)
+                row.bind(track.title, details, track.length, R.drawable.ic_note, active)
+                shownId?.let { Thumbnails.show(row.icon, it, track) }
+                row.icon.invalidateOutline()
             }
             return row
         }
