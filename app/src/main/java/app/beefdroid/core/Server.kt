@@ -3,16 +3,19 @@ package app.beefdroid.core
 import org.json.JSONObject
 import java.net.URI
 
-data class Server(val url: String, val user: String = "", val password: String = "") {
+data class Server(val url: String, val user: String = "", val password: String = "", val name: String = "") {
     /** Address without the scheme, for display. */
     val label get() = url.substringAfter("://").trimEnd('/')
 
-    fun toJson(): JSONObject = JSONObject().put("url", url).put("user", user).put("password", password)
+    /** The name given by the user, or else the address. */
+    val displayName get() = name.ifEmpty { label }
+
+    fun toJson(): JSONObject = JSONObject().put("url", url).put("user", user).put("password", password).put("name", name)
 
     companion object {
         const val DEFAULT_PORT = 8880
 
-        fun fromJson(o: JSONObject) = Server(o.getString("url"), o.optString("user"), o.optString("password"))
+        fun fromJson(o: JSONObject) = Server(o.getString("url"), o.optString("user"), o.optString("password"), o.optString("name"))
 
         /**
          * Accepts what people actually type ("192.168.1.5", "mypc:8880", a URL pasted from the browser)

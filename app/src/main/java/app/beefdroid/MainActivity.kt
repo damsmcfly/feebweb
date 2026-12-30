@@ -187,7 +187,7 @@ class MainActivity : Activity(), Player.Listener {
     private fun showStatus() {
         val failed = Player.connection == Player.Connection.FAILED
         status.text = when (Player.connection) {
-            Player.Connection.ON -> listOf(Player.state?.playerTitle.orEmpty(), Player.server?.label.orEmpty())
+            Player.Connection.ON -> Player.server?.name?.ifEmpty { null } ?: listOf(Player.state?.playerTitle.orEmpty(), Player.server?.label.orEmpty())
                 .filter { it.isNotEmpty() }.joinToString(" · ")
             Player.Connection.CONNECTING -> getString(R.string.connecting)
             Player.Connection.FAILED -> Player.connectionError

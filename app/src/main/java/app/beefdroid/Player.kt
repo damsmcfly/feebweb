@@ -57,7 +57,7 @@ object Player {
     /** Shows errors of commands; set by the visible activity. */
     var onError: ((String) -> Unit)? = null
 
-    private var client: BeefwebClient? = null
+    @Volatile private var client: BeefwebClient? = null
     private var session: Session? = null
     private var stateTime = 0L
     private var artworkKey: String? = null
@@ -77,13 +77,21 @@ object Player {
 
     // --- Servers (the most recently used one comes first) ---
 
-    fun use(newServer: Server) {
+    fun use(chosen: Server) {
+        val newServer = if (chosen.name.isNotEmpty()) chosen
+            else chosen.copy(name = servers.find { it.url == chosen.url }?.name.orEmpty())
         save(listOf(newServer) + servers.filter { it.url != newServer.url })
         disconnect()
         server = newServer
         client = BeefwebClient(newServer)
         reset()
         if (users.isNotEmpty()) connect()
+    }
+
+    fun rename(old: Server, name: String) {
+        save(servers.map { if (it.url == old.url) it.copy(name = name) else it })
+        server = servers.find { it.url == server?.url }
+        notify(Change.CONNECTION)
     }
 
     fun forget(old: Server) {
@@ -106,6 +114,7 @@ object Player {
         queue = emptyList()
         artwork = null
         artworkKey = null
+        steppingTo = null
         Thumbnails.clear()
         Change.values().forEach(::notify)
     }
@@ -322,10 +331,48 @@ object Player {
 
     private var volumeToSend: Double? = null
 
+    /** Where a stepped volume is heading. Also read by the thread that does the stepping. */
+    @Volatile private var steppingTo: Double? = null
+
+    /** The level to show: for a stepped volume the chosen one, even if it isn't reached yet. */
+    val volumePercent: Int
+        get() {
+            val v = state?.volume ?: return 0
+            return steppingTo?.takeIf { v.isStepped }?.let { v.copy(value = it).percent } ?: v.percent
+        }
+
+    private fun stepVolumeTo(value: Double) {
+        val idle = steppingTo == null
+        steppingTo = value
+        notify(Change.PLAYER)
+        if (!idle) return
+        fun finish(aimed: Double?, failed: String?) {
+            // Moved again just as the last step was done
+            if (failed == null && aimed != null && steppingTo != aimed) {
+                val next = steppingTo ?: return
+                steppingTo = null
+                return stepVolumeTo(next)
+            }
+            steppingTo = null
+            notify(Change.PLAYER)
+            if (failed != null) onError?.invoke(failed)
+        }
+        load({ c ->
+            var aimed: Double? = null
+            // Never carry on with a player we have left
+            c.stepVolume { if (client === c) steppingTo.also { aimed = it } else null }
+            aimed
+        }, { finish(it, null) }) { finish(null, it) }
+    }
+
     /** Safe to call for every movement of a slider: only the latest value is sent. */
     fun setVolumePercent(percent: Int) {
         val v = state?.volume ?: return
         val value = v.valueForPercent(percent)
+        if (v.isStepped) {
+            if (v.isMuted) toggleMute()
+            return stepVolumeTo(value)
+        }
         setVolume(v.copy(value = value, isMuted = false))
         val idle = synchronized(this) { (volumeToSend == null).also { volumeToSend = value } }
         val unmute = v.isMuted
@@ -340,7 +387,8 @@ object Player {
         val v = state?.volume ?: return
         when {
             direction == 0 -> {}
-            v.isStepOnly -> run { if (direction > 0) it.volumeUp() else it.volumeDown() }
+            steppingTo != null -> stepVolumeTo((steppingTo!! + direction).coerceIn(v.min, v.max))
+            v.isStepped -> run { if (direction > 0) it.volumeUp() else it.volumeDown() }
             else -> setVolumePercent((v.percent + direction * VOLUME_STEP).coerceIn(0, 100))
         }
     }

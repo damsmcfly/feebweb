@@ -16,8 +16,11 @@ data class Volume(
     val value: Double,
     val isMuted: Boolean
 ) {
-    /** True for outputs which only support "louder" and "quieter". */
-    val isStepOnly get() = type == "upDown"
+    /** The device behind the output (UPnP for example) has its own volume, which only goes up and down in steps. */
+    val isStepped get() = type == "upDown"
+
+    /** Same, and it doesn't tell its range either, so there is no level to show. */
+    val isStepOnly get() = isStepped && max <= min
 
     val percent: Int
         get() = when {
@@ -30,6 +33,8 @@ data class Volume(
     fun valueForPercent(percent: Int): Double {
         val p = percent.coerceIn(0, 100)
         return when {
+            // These devices count in whole numbers
+            isStepped -> (min + (max - min) * p / 100.0).roundToInt().toDouble()
             type != "db" -> min + (max - min) * p / 100.0
             p == 0 -> min
             else -> (10 * ln(p / 100.0) / ln(2.0)).coerceIn(min, max)

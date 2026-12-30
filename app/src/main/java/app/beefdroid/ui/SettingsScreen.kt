@@ -134,7 +134,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     override fun reset() { outputs = null }
 
     private fun showServer() = server.bind(
-        activity.getString(R.string.connection), Player.server?.label ?: activity.getString(R.string.not_connected), "", R.drawable.ic_computer
+        activity.getString(R.string.connection), Player.server?.displayName ?: activity.getString(R.string.not_connected), "", R.drawable.ic_computer
     )
 
     private fun showOutput(text: String) = output.bind(activity.getString(R.string.output), text, "", R.drawable.ic_speaker)

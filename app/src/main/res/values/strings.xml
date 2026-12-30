@@ -17,7 +17,6 @@
     <string name="unmute">Unmute</string>
     <string name="volume_up">Louder</string>
     <string name="volume_down">Quieter</string>
-    <string name="playback">Playback</string>
     <string name="settings">Settings</string>
     <string name="player">Player</string>
     <string name="connection">Connected computer</string>
@@ -76,9 +75,12 @@
     <string name="added">Added</string>
     <string name="connect_title">Connect to your player</string>
     <string name="connect_help">Your computer needs foobar2000 or DeaDBeeF with the Beefweb plugin, with remote connections allowed in its settings. Your phone must be on the same network.</string>
+    <string name="add_manually">Add manually</string>
+    <string name="player_name">Player name</string>
+    <string name="selected">%1$s, selected</string>
     <string name="find">Find on my network</string>
     <string name="searching">Searching…</string>
-    <string name="none_found">Nothing found. Check that remote connections are allowed in Beefweb’s settings, or type the address below.</string>
+    <string name="none_found">Nothing found. Check that remote connections are allowed in Beefweb’s settings, or add your computer’s address manually.</string>
     <string name="tap_to_connect">Tap a player to connect.</string>
     <string name="needs_password">Password needed</string>
     <string name="address_hint">Address, for example 192.168.1.5</string>

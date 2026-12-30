@@ -190,7 +190,7 @@ class PlaybackService : Service(), Player.Listener {
             .setSmallIcon(R.drawable.ic_note)
             .setContentTitle(item?.title ?: getString(R.string.nothing_playing))
             .setContentText(item?.artist)
-            .setSubText(Player.server?.label)
+            .setSubText(Player.server?.displayName)
             .setLargeIcon(Player.artwork)
             .setContentIntent(openApp())
             .setVisibility(Notification.VISIBILITY_PUBLIC)

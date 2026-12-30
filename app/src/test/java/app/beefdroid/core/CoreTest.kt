@@ -19,6 +19,7 @@ class CoreTest {
 
     /** Just enough HTTP to stand in for beefweb. Replies follow the JSON written by beefweb's player_api_json.cpp. */
     private val replies = HashMap<String, Reply>()
+    private val hooks = HashMap<String, () -> Unit>()
     private val requests = CopyOnWriteArrayList<String>()
     private val headers = CopyOnWriteArrayList<String>()
     private val socket = ServerSocket(0)
@@ -51,6 +52,7 @@ class CoreTest {
         val body = String(ByteArray(length) { input.read().toByte() }, Charsets.UTF_8)
         val (method, target) = first.split(' ')
         requests += ("$method ${URLDecoder.decode(target, "UTF-8")} $body").trim()
+        hooks["$method ${target.substringBefore('?')}"]?.invoke()
         val r = replies["$method ${target.substringBefore('?')}"] ?: Reply(404, "application/json", """{"error":{"message":"nope"}}""".toByteArray())
         val out = s.getOutputStream()
         val len = if (r.chunks == null) "Content-Length: ${r.body.size}\r\n" else ""
@@ -93,6 +95,47 @@ class CoreTest {
         assertEquals(-100.0, v.valueForPercent(0), 0.001)
         for (p in 0..100) assertEquals(p, v.copy(value = v.valueForPercent(p)).percent)
         assertEquals(30, Volume("linear", 0.0, 50.0, 15.0, false).percent)
+    }
+
+    /** A UPnP device: steps of 2, and it takes a moment to report the new level. */
+    @Test fun steppedVolume() {
+        var level = 40
+        var pending = 40
+        val seen = CopyOnWriteArrayList<Int>()
+        hooks["POST /api/player/volume/up"] = { pending += 2 }
+        hooks["POST /api/player/volume/down"] = { pending -= 2 }
+        var polls = 0
+        hooks["GET /api/player"] = {
+            if (pending != level && ++polls % 3 == 0) { level = pending; seen += level }
+            reply("GET /api/player", """{"player":{"playbackState":"playing","volume":{"type":"upDown","min":0,"max":100,"value":$level,"isMuted":false}}}""")
+        }
+        reply("POST /api/player/volume/up", "", 204)
+        reply("POST /api/player/volume/down", "", 204)
+        client().stepVolume { 51.0 }
+        assertEquals(50, pending)
+        assertEquals(50, seen.max())
+        // Changing one's mind on the way
+        client().stepVolume { if (level >= 54) 46.0 else 60.0 }
+        assertEquals(true, pending in 46..54)
+        client().stepVolume { 20.0 }
+        assertEquals(20, pending)
+        val v = client().playerState().volume
+        assertEquals(20, v.percent)
+        assertEquals(false, v.isStepOnly)
+        assertEquals(33.0, v.valueForPercent(33), 0.0)
+        assertEquals(true, v.copy(max = 0.0).isStepOnly)
+        requests.clear()
+        client().stepVolume { null }
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun serverNames() {
+        val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
+        assertEquals(s, Server.fromJson(s.toJson()))
+        assertEquals("Salon", s.displayName)
+        assertEquals("192.168.1.5:8880", s.copy(name = "").displayName)
+        // Saved by an older version
+        assertEquals("", Server.fromJson(org.json.JSONObject("""{"url":"http://a/"}""")).name)
     }
 
     @Test fun parsesPlayer() {

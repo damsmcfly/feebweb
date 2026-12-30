@@ -129,7 +129,7 @@ fun Context.list() = ListView(this).apply {
 }
 
 /** A two-line list row, reused by every list in the app. */
-class RowView(context: Context, trailing: Int = 0, private val artwork: Boolean = false) : LinearLayout(context) {
+class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val artwork: Boolean = false) : LinearLayout(context) {
     val icon = context.icon(R.drawable.ic_note, R.color.text_dim)
     val title = context.label(16f)
     val subtitle = context.label(13f, R.color.text_dim)
@@ -141,6 +141,8 @@ class RowView(context: Context, trailing: Int = 0, private val artwork: Boolean 
             setLayerSize(1, context.dp(24), context.dp(24))
         }
     }
+    /** Comes before [button]. */
+    val extraButton = if (extra != 0) context.icon(extra, R.color.text_dim) else null
     val button = if (trailing != 0) context.icon(trailing, R.color.text_dim) else null
 
     init {
@@ -160,11 +162,11 @@ class RowView(context: Context, trailing: Int = 0, private val artwork: Boolean 
             put(subtitle, FILL)
         }, 0, WRAP, 1f)
         put(side)
-        if (button != null) {
-            button.background = RippleDrawable(ColorStateList.valueOf(context.color(R.color.ripple)), null, null)
+        for (b in listOfNotNull(extraButton, button)) {
+            b.background = RippleDrawable(ColorStateList.valueOf(context.color(R.color.ripple)), null, null)
             // Keeps clicks on the row itself working inside a ListView
-            button.isFocusable = false
-            put(button, 48, 48)
+            b.isFocusable = false
+            put(b, 48, 48)
         }
     }
 
@@ -229,9 +231,9 @@ fun Activity.confirm(message: String, action: Int, confirmed: () -> Unit) {
         .show()
 }
 
-fun Activity.ask(title: Int, initial: String, done: (String) -> Unit) {
+fun Activity.ask(title: Int, initial: String, hint: Int, allowEmpty: Boolean = false, done: (String) -> Unit) {
     if (!usable) return
-    val field = input(R.string.playlist_name, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+    val field = input(hint, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
     field.setText(initial)
     field.setSelection(initial.length)
     val frame = FrameLayout(this)
@@ -240,7 +242,7 @@ fun Activity.ask(title: Int, initial: String, done: (String) -> Unit) {
     AlertDialog.Builder(this).setTitle(title).setView(frame)
         .setPositiveButton(R.string.ok) { _, _ ->
             val text = field.text.toString().trim()
-            if (text.isNotEmpty()) done(text)
+            if (text.isNotEmpty() || allowEmpty) done(text)
         }
         .setNegativeButton(R.string.cancel, null)
         .show()

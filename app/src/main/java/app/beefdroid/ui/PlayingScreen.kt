@@ -1,9 +1,15 @@
 package app.beefdroid.ui
 
 import android.content.res.Configuration
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
+import android.view.Menu
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.SeekBar
 import app.beefdroid.MainActivity
@@ -22,10 +28,11 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
     private val duration = activity.label(12f, R.color.text_dim)
     private val seek = activity.slider(R.string.position, SEEK_STEPS)
     private val playPause = activity.iconButton(R.drawable.ic_play, R.string.play, R.color.on_accent) { Player.run { it.playPause() } }
-    private val mute = activity.iconButton(R.drawable.ic_volume, R.string.mute) { Player.toggleMute() }
+    private val mute = activity.iconButton(R.drawable.ic_mute, R.string.mute) { Player.toggleMute() }
     private val volume = activity.slider(R.string.volume, 100)
     private val volumeText = activity.label(12f, R.color.text_dim)
     private val steps = activity.row()
+    private val order = activity.iconButton(R.drawable.ic_repeat, R.string.playback_order) { showOptions() }
     private var seeking = false
     private var changingVolume = false
     private val tick = object : Runnable {
@@ -84,7 +91,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             put(View(c), FILL, 8)
             put(c.row {
                 gravity = Gravity.CENTER
-                put(c.iconButton(R.drawable.ic_repeat, R.string.playback_order) { showOptions() }, 48, 48)
+                put(order, 48, 48)
                 put(View(c), 0, 1, 1f)
                 put(c.iconButton(R.drawable.ic_previous, R.string.previous) { Player.run { it.previous() } }, 56, 56)
                 put(View(c), 12, 1)
@@ -141,12 +148,12 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         playPause.contentDescription = activity.getString(if (playing) R.string.pause else R.string.play)
         val v = state?.volume
         val muted = v?.isMuted == true
-        mute.setImageResource(if (muted) R.drawable.ic_mute else R.drawable.ic_volume)
+        mute.tint(if (muted) R.color.accent else R.color.text)
         mute.contentDescription = activity.getString(if (muted) R.string.unmute else R.string.mute)
         volume.visibility = if (v?.isStepOnly == true) View.GONE else View.VISIBLE
         steps.visibility = if (v?.isStepOnly == true) View.VISIBLE else View.GONE
-        if (!changingVolume) volume.progress = v?.percent ?: 0
-        volumeText.text = if (v == null || v.isStepOnly) "" else "${v.percent} %"
+        if (!changingVolume) volume.progress = Player.volumePercent
+        volumeText.text = if (v == null || v.isStepOnly) "" else "${Player.volumePercent} %"
         tick.run()
     }
 
@@ -160,15 +167,35 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         seek.progress = if (length > 0) (Player.position / length * SEEK_STEPS).toInt() else 0
     }
 
+    /** Every choice of every option in one menu, with the current ones in the accent color. */
     private fun showOptions() {
         val options = Player.state?.options.orEmpty()
         if (options.isEmpty()) return
-        activity.choose(activity.getString(R.string.playback), options.map { "${it.name}: ${it.valueName}" }, -1) { i ->
-            val option = options[i]
-            val names = option.enumNames
-            if (names == null) set(option, 1 - option.value)
-            else activity.choose(option.name, names, option.value) { set(option, it) }
+        val menu = PopupMenu(activity, order)
+        val actions = ArrayList<() -> Unit>()
+        fun add(text: String, selected: Boolean, action: () -> Unit) {
+            val title = SpannableString(text)
+            if (selected) {
+                title.setSpan(ForegroundColorSpan(activity.color(R.color.accent)), 0, text.length, 0)
+                title.setSpan(StyleSpan(Typeface.BOLD), 0, text.length, 0)
+            }
+            val item = menu.menu.add(Menu.NONE, actions.size, Menu.NONE, title)
+            if (selected) item.contentDescription = activity.getString(R.string.selected, text)
+            actions += action
         }
+        val lists = options.count { it.enumNames != null }
+        for (option in options) {
+            val names = option.enumNames
+            if (names == null) {
+                add(option.name, option.value != 0) { set(option, 1 - option.value) }
+            } else {
+                // A single list needs no title
+                if (lists > 1) menu.menu.add(Menu.NONE, -1, Menu.NONE, option.name).isEnabled = false
+                names.forEachIndexed { i, name -> add(name, i == option.value) { set(option, i) } }
+            }
+        }
+        menu.setOnMenuItemClickListener { actions.getOrNull(it.itemId)?.invoke(); true }
+        menu.show()
     }
 
     private fun set(option: PlayerOption, value: Int) = Player.run { it.setOption(option, value) }

@@ -10,6 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Base64
+import kotlin.math.abs
 
 class ApiException(val status: Int, message: String) : IOException(message)
 
@@ -41,6 +42,29 @@ class BeefwebClient(val server: Server) {
     fun setMuted(muted: Boolean) = post("api/player", JSONObject().put("isMuted", muted))
     fun volumeUp() = post("api/player/volume/up")
     fun volumeDown() = post("api/player/volume/down")
+
+    /**
+     * Brings a stepped volume to [target] with single steps, each confirmed before the next, so that a slow
+     * device never ends up louder than asked. [target] may change on the way; null stops.
+     */
+    fun stepVolume(target: () -> Double?) {
+        var volume = playerState().volume
+        var step = 0.0
+        repeat(MAX_STEPS) {
+            val before = volume.value
+            val distance = (target() ?: return) - before
+            if (!volume.isStepped || abs(distance) <= step / 2) return
+            if (distance > 0) volumeUp() else volumeDown()
+            val deadline = System.nanoTime() + STEP_TIMEOUT
+            while (true) {
+                volume = playerState().volume
+                if (volume.value != before) break
+                if (System.nanoTime() > deadline) return
+                Thread.sleep(30)
+            }
+            step = abs(volume.value - before)
+        }
+    }
 
     fun setOption(option: PlayerOption, value: Int) {
         if (option.id == Parse.LEGACY_MODE) return post("api/player", JSONObject().put("playbackMode", value))
@@ -216,6 +240,8 @@ class BeefwebClient(val server: Server) {
         private const val READ_TIMEOUT = 20_000
         /** The server pings every 15 seconds. */
         private const val EVENT_TIMEOUT = 40_000
+        private const val STEP_TIMEOUT = 1_500_000_000L
+        private const val MAX_STEPS = 300
         private const val MAX_JSON = 64 * 1024 * 1024
         private const val MAX_ARTWORK = 32 * 1024 * 1024
         private const val MAX_ERROR = 64 * 1024

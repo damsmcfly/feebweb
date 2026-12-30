@@ -265,7 +265,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     private fun showPlaylistMenu() {
         val p = playlist
         val create = R.string.new_playlist to {
-            activity.ask(R.string.new_playlist, "") { title ->
+            activity.ask(R.string.new_playlist, "", R.string.playlist_name) { title ->
                 Player.load({ it.addPlaylist(title) }, { chosenId = it.id; showPlaylist() })
             }
         }
@@ -273,7 +273,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         activity.menu(
             p.title,
             create,
-            R.string.rename to { activity.ask(R.string.rename, p.title) { title -> Player.run { it.renamePlaylist(p.id, title) } } },
+            R.string.rename to { activity.ask(R.string.rename, p.title, R.string.playlist_name) { title -> Player.run { it.renamePlaylist(p.id, title) } } },
             R.string.sort to {
                 activity.menu(
                     activity.getString(R.string.sort),
