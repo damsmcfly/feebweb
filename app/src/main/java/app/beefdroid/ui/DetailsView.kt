@@ -15,6 +15,8 @@ import kotlin.math.min
 
 /** Facts about a track, on top of its darkened artwork. */
 class DetailsView(context: Context) : ScrollView(context) {
+    /** In landscape the artwork is smaller, and so is everything on it. */
+    private val compact = context.isLandscape
     private val rows = context.column { gravity = Gravity.CENTER_VERTICAL }
 
     init {
@@ -27,7 +29,7 @@ class DetailsView(context: Context) : ScrollView(context) {
                 0, 0, view.width, view.height, min(view.width, view.height) * min(Settings.corners, 8) / 100f
             )
         }
-        rows.setPadding(context.dp(24), context.dp(16), context.dp(24), context.dp(16))
+        context.dp(if (compact) 16 else 24).let { rows.setPadding(it, context.dp(if (compact) 10 else 16), it, context.dp(if (compact) 10 else 16)) }
         addView(rows, LayoutParams(FILL, WRAP))
     }
 
@@ -55,14 +57,14 @@ class DetailsView(context: Context) : ScrollView(context) {
         )) {
             if (value.isEmpty()) continue
             rows.put(LinearLayout(context).apply {
-                setPadding(0, context.dp(5), 0, context.dp(5))
-                put(text(context.getString(name), true), 108)
+                context.dp(if (compact) 3 else 5).let { setPadding(0, it, 0, it) }
+                put(text(context.getString(name), true), if (compact) 88 else 108)
                 put(text(value, false), 0, WRAP, 1f)
             }, FILL)
         }
     }
 
-    private fun text(value: String, bold: Boolean) = context.label(16f, bold = bold, lines = 4).apply {
+    private fun text(value: String, bold: Boolean) = context.label(if (compact) 13f else 16f, bold = bold, lines = if (compact) 2 else 4).apply {
         text = value
         setTextColor(Color.WHITE)
     }

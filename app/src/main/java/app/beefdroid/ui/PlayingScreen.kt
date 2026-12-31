@@ -1,6 +1,5 @@
 package app.beefdroid.ui
 
-import android.content.res.Configuration
 import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
@@ -77,7 +76,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         steps.put(c.iconButton(R.drawable.ic_add, R.string.volume_up) { Player.changeVolume(1) }, 56, 48)
         playPause.background = c.rounded(R.color.accent, 36)
 
-        val landscape = c.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val landscape = c.isLandscape
         coverFrame.addView(cover, FrameLayout.LayoutParams(FILL, FILL, Gravity.CENTER))
         coverFrame.addView(info, FrameLayout.LayoutParams(FILL, FILL))
         coverFrame.contentDescription = c.getString(R.string.enlarge)
@@ -105,7 +104,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             setPadding(c.dp(12), 0, c.dp(12), c.dp(4))
             if (landscape) {
                 put(details, FILL)
-                put(View(c), FILL, 12)
+                put(View(c), FILL, 8)
             }
             put(c.row {
                 setPadding(c.dp(12), 0, c.dp(12), 0)
@@ -137,11 +136,8 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             }, FILL)
         }
         return if (landscape) c.row {
-            val frame = FrameLayout(c)
-            frame.setPadding(c.dp(24), c.dp(8), 0, c.dp(16))
-            frame.addView(SquareFrame(c, coverFrame), FrameLayout.LayoutParams(FILL, FILL))
-            put(frame, 0, FILL, 2f)
-            put(ScrollView(c).apply { isFillViewport = true; controls.gravity = Gravity.CENTER_VERTICAL; addView(controls) }, 0, FILL, 3f)
+            put(SquareFrame(c, coverFrame).apply { setPadding(c.dp(4), 0, 0, c.dp(4)) }, WRAP, FILL)
+            put(ScrollView(c).apply { isFillViewport = true; controls.gravity = Gravity.CENTER_VERTICAL; addView(controls) }, 0, FILL, 1f)
         } else c.column {
             put(CoverWithDetails(c, coverFrame, details).apply { setPadding(0, c.dp(4), 0, 0) }, FILL, 0, 1f)
             put(controls, FILL)

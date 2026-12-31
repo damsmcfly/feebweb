@@ -28,6 +28,7 @@ import app.beefdroid.ui.column
 import app.beefdroid.ui.dp
 import app.beefdroid.ui.icon
 import app.beefdroid.ui.iconButton
+import app.beefdroid.ui.isLandscape
 import app.beefdroid.ui.label
 import app.beefdroid.ui.marquee
 import app.beefdroid.ui.put
@@ -267,7 +268,9 @@ class MainActivity : Activity(), Player.Listener {
             put(iconButton(R.drawable.ic_next, R.string.next) { Player.run { it.next() } }, 48, 48)
             setOnClickListener { select(0) }
         }
-        tabBar = row {
+        // In landscape height is scarce, so the tabs go to the side
+        val side = isLandscape
+        tabBar = (if (side) column() else row()).apply {
             tabs.forEachIndexed { i, tab ->
                 tab.image = icon(tab.icon)
                 tab.text = label(12f).apply { setText(tab.title); gravity = Gravity.CENTER }
@@ -276,15 +279,23 @@ class MainActivity : Activity(), Player.Listener {
                     put(tab.image, 24, 24)
                     put(tab.text, FILL)
                     setOnClickListener { select(i) }
-                }, 0, 60, 1f)
+                }, if (side) FILL else 0, if (side) 0 else 60, 1f)
             }
         }
-        return column {
-            setBackgroundColor(color(R.color.background))
+        val main = column {
             put(topBar, FILL)
             put(content, FILL, 0, 1f)
             put(miniPlayer, FILL)
-            put(tabBar, FILL)
+        }
+        return (if (side) row() else column()).apply {
+            setBackgroundColor(color(R.color.background))
+            if (side) {
+                put(tabBar, 84, FILL)
+                put(main, 0, FILL, 1f)
+            } else {
+                put(main, FILL, 0, 1f)
+                put(tabBar, FILL)
+            }
             setOnApplyWindowInsetsListener { v, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())

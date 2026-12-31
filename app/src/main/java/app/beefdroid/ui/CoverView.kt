@@ -45,23 +45,22 @@ class CoverView(context: Context) : ImageView(context) {
     }
 }
 
-/** Shows [child] as a centered square, as big as fits. */
+/** Shows [child] as a square of the full height, but at most half as wide as the space. Takes no more width than that. */
 class SquareFrame(context: Context, private val child: View) : ViewGroup(context) {
     init { addView(child) }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
-        val spec = MeasureSpec.makeMeasureSpec(min(width, height), MeasureSpec.EXACTLY)
+        val size = min(MeasureSpec.getSize(widthMeasureSpec) / 2, height - paddingTop - paddingBottom).coerceAtLeast(0)
+        val spec = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
         child.measure(spec, spec)
-        setMeasuredDimension(width, height)
+        setMeasuredDimension(size + paddingLeft + paddingRight, height)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val size = child.measuredWidth
-        val left = (r - l - size) / 2
-        val top = (b - t - size) / 2
-        child.layout(left, top, left + size, top + size)
+        val top = paddingTop + (b - t - paddingTop - paddingBottom - size) / 2
+        child.layout(paddingLeft, top, paddingLeft + size, top + size)
     }
 }
 
