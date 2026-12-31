@@ -142,6 +142,44 @@ class BeefwebClient(val server: Server) {
 
     fun enqueue(playlist: String, index: Int) =
         post("api/playqueue/add", JSONObject().put("plref", playlist).put("itemIndex", index))
+    /**
+     * Plays a track of the queue and takes it out, together with the ones before it unless [keepAhead].
+     * Starting a track may empty the queue or leave it alone, depending on the player. So this looks at the
+     * outcome and corrects it, instead of relying on either. [expected] is what the user saw at [position].
+     */
+    fun playFromQueue(position: Int, expected: QueueItem, keepAhead: Boolean) {
+        val before = queue()
+        val item = before.getOrNull(position)
+        if (item == null || !item.isSame(expected)) throw IOException("The queue has just changed. Please try again.")
+        if (item.playlistId.isEmpty() || item.itemIndex < 0) throw IOException("This track is no longer in a playlist")
+        val wanted = if (keepAhead) before.filterIndexed { i, _ -> i != position } else before.drop(position + 1)
+        playItem(item.playlistId, item.itemIndex)
+        repeat(4) {
+            Thread.sleep(250)
+            if (!correctQueue(wanted)) return
+        }
+    }
+
+    private fun queue() = query(player = false, playlists = false, queue = true).queue.orEmpty()
+
+    /** Returns false if there was nothing to do. */
+    private fun correctQueue(wanted: List<QueueItem>): Boolean {
+        val now = queue()
+        var found = 0
+        val extra = now.indices.filter { i ->
+            val keep = found < wanted.size && now[i].isSame(wanted[found])
+            if (keep) found++
+            !keep
+        }
+        if (found == wanted.size) {
+            extra.asReversed().forEach(::removeFromQueue)
+            return extra.isNotEmpty()
+        }
+        clearQueue()
+        for (item in wanted) if (item.playlistId.isNotEmpty() && item.itemIndex >= 0) enqueue(item.playlistId, item.itemIndex)
+        return true
+    }
+
     fun removeFromQueue(queueIndex: Int) = post("api/playqueue/remove", JSONObject().put("queueIndex", queueIndex))
     fun clearQueue() = post("api/playqueue/clear")
 

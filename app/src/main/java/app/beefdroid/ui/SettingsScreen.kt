@@ -3,8 +3,12 @@ package app.beefdroid.ui
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.Menu
 import android.view.View
+import android.widget.CompoundButton
 import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
@@ -19,13 +23,11 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val output = RowView(activity)
     private val preview = CoverView(activity)
     private val cornersText = activity.label(13f, R.color.text_dim)
-    private val artwork = RowView(activity).apply { subtitle.maxLines = 3 }
-    private val showArtwork = RowView(activity).apply { subtitle.maxLines = 5 }
-    private val artworkSwitch = Switch(activity).apply {
-        // The whole row can be tapped
-        isClickable = false
-        isFocusable = false
-    }
+    private val artwork = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 3 }
+    private val startTab = RowView(activity, hasIcon = false)
+
+    /** Bring the switches and radio buttons in line with the settings. */
+    private val refreshers = ArrayList<() -> Unit>()
     private var outputs: Outputs? = null
 
     override val view: View = activity.column {
@@ -44,24 +46,35 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 output.setOnClickListener { chooseOutput() }
                 output.background = c.rowBackground()
                 put(output, FILL)
+                heading(R.string.startup)
+                option(R.string.fixed_tab, R.string.fixed_tab_help, RadioButton(c), { !Settings.resumeTab }) { Settings.resumeTab = false }
+                option(R.string.resume_tab, R.string.resume_tab_help, RadioButton(c), { Settings.resumeTab }) { Settings.resumeTab = true }
+                startTab.setOnClickListener { chooseStartTab() }
+                startTab.background = c.rowBackground()
+                startTab.put(c.icon(R.drawable.ic_expand, R.color.text_dim), 32, 32)
+                put(startTab, FILL)
+                heading(R.string.display)
+                switch(R.string.keep_screen_on, R.string.keep_screen_on_help, { Settings.keepScreenOn }) {
+                    Settings.keepScreenOn = it
+                    c.applyKeepScreenOn()
+                }
                 heading(R.string.accent)
                 accents(this)
                 heading(R.string.corners)
                 corners(this)
                 heading(R.string.album_artwork)
-                showArtwork.setOnClickListener {
-                    Settings.showArtwork = !Settings.showArtwork
+                switch(R.string.show_artwork, R.string.show_artwork_help, { Settings.showArtwork }) {
+                    Settings.showArtwork = it
                     Thumbnails.playlistsChanged()
                     showArtwork()
                 }
-                showArtwork.background = c.rowBackground()
-                showArtwork.put(artworkSwitch)
-                put(showArtwork, FILL)
                 artwork.setOnClickListener {
                     c.confirm(c.getString(R.string.delete_artwork_question), R.string.delete) { Thumbnails.deleteAll { showArtwork() } }
                 }
                 artwork.background = c.rowBackground()
                 put(artwork, FILL)
+                heading(R.string.playback)
+                switch(R.string.keep_ahead, R.string.keep_ahead_help, { Settings.keepQueuedAhead }) { Settings.keepQueuedAhead = it }
                 put(View(c), FILL, 24)
             })
         }, FILL, 0, 1f)
@@ -70,6 +83,37 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private fun LinearLayout.heading(text: Int) {
         put(context.label(14f, R.color.accent, bold = true).apply { setText(text) }, FILL)
             .setPadding(context.dp(20), context.dp(20), context.dp(20), context.dp(8))
+    }
+
+    /** A row with a switch or radio button at its end. The whole row can be tapped. */
+    private fun LinearLayout.option(title: Int, help: Int, control: CompoundButton, isOn: () -> Boolean, tapped: () -> Unit) {
+        val row = RowView(context, hasIcon = false)
+        row.subtitle.maxLines = 5
+        row.bind(context.getString(title), context.getString(help))
+        row.background = context.rowBackground()
+        control.isClickable = false
+        control.isFocusable = false
+        row.put(control)
+        row.setOnClickListener { tapped(); refreshOptions() }
+        refreshers += { control.isChecked = isOn() }
+        put(row, FILL)
+    }
+
+    private fun LinearLayout.switch(title: Int, help: Int, isOn: () -> Boolean, changed: (Boolean) -> Unit) =
+        option(title, help, Switch(context), isOn) { changed(!isOn()) }
+
+    private fun refreshOptions() {
+        refreshers.forEach { it() }
+        startTab.bind(activity.getString(R.string.start_tab), activity.tabNames[Settings.startTab.coerceIn(activity.tabNames.indices)])
+        startTab.isEnabled = !Settings.resumeTab
+        startTab.alpha = if (Settings.resumeTab) 0.4f else 1f
+    }
+
+    private fun chooseStartTab() {
+        val menu = PopupMenu(activity, startTab, Gravity.END)
+        activity.tabNames.forEachIndexed { i, name -> menu.menu.add(Menu.NONE, i, Menu.NONE, name) }
+        menu.setOnMenuItemClickListener { Settings.startTab = it.itemId; refreshOptions(); true }
+        menu.show()
     }
 
     private fun accents(parent: LinearLayout) {
@@ -139,6 +183,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         preview.show(Player.artwork, 24)
         showCorners()
         showServer()
+        refreshOptions()
         Thumbnails.onProgress = ::showArtwork
         showArtwork()
         loadOutputs()
@@ -158,8 +203,6 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     override fun reset() { outputs = null }
 
     private fun showArtwork() {
-        artworkSwitch.isChecked = Settings.showArtwork
-        showArtwork.bind(activity.getString(R.string.show_artwork), activity.getString(R.string.show_artwork_help), "", R.drawable.ic_list)
         Thumbnails.stats {
             val saving = Thumbnails.progress
             val details = when {
@@ -169,8 +212,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
             }
             artwork.bind(
                 activity.resources.getQuantityString(R.plurals.covers, it.saved, it.saved),
-                listOf(details, activity.getString(R.string.tap_to_delete)).filter { it.isNotEmpty() }.joinToString("\n"),
-                "", R.drawable.ic_note
+                listOf(details, activity.getString(R.string.tap_to_delete)).filter { it.isNotEmpty() }.joinToString("\n")
             )
         }
     }

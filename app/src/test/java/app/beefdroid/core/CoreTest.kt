@@ -141,6 +141,37 @@ class CoreTest {
         assertEquals("2021", ActiveItem("", 0, 0, 0.0, 0.0, listOf("", "", "", "07/05/2021")).year)
     }
 
+    /** Tries both kinds of players: those which empty the queue when a track is started, and those which don't. */
+    @Test fun playFromQueue() {
+        val queue = CopyOnWriteArrayList<Int>()
+        var flushes = false
+        hooks["GET /api/query"] = {
+            reply("GET /api/query", """{"playQueue":[${queue.joinToString { """{"playlistId":"p1","itemIndex":$it,"columns":["T$it","A"]}""" }}]}""")
+        }
+        fun body(name: String) = Regex(""""$name":(\d+)""").find(requests.last())!!.groupValues[1].toInt()
+        hooks["POST /api/playqueue/clear"] = { queue.clear() }
+        hooks["POST /api/playqueue/add"] = { queue += body("itemIndex") }
+        hooks["POST /api/playqueue/remove"] = { queue.removeAt(body("queueIndex")) }
+        for (i in 0..9) { reply("POST /api/player/play/p1/$i", "", 204); hooks["POST /api/player/play/p1/$i"] = { if (flushes) queue.clear() } }
+        for (path in listOf("clear", "add", "remove")) reply("POST /api/playqueue/$path", "", 204)
+        fun item(i: Int) = QueueItem("p1", i, emptyList())
+        for (f in listOf(false, true)) {
+            flushes = f
+            queue.clear(); queue += listOf(1, 2, 3, 2, 5)
+            client().playFromQueue(3, item(2), keepAhead = true)
+            assertEquals(listOf(1, 2, 3, 5), queue.toList())
+            client().playFromQueue(1, item(2), keepAhead = false)
+            assertEquals(listOf(3, 5), queue.toList())
+            client().playFromQueue(1, item(5), keepAhead = false)
+            assertEquals(emptyList<Int>(), queue.toList())
+        }
+        queue += listOf(7, 8)
+        requests.clear()
+        try { client().playFromQueue(0, item(8), keepAhead = false); fail() } catch (e: IOException) { }
+        assertTrue(requests.none { "play/" in it })
+        assertEquals(listOf(7, 8), queue.toList())
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

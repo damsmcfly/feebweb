@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -82,7 +83,8 @@ class MainActivity : Activity(), Player.Listener {
             Tab(R.drawable.ic_queue, R.string.queue, QueueScreen(this)),
             Tab(R.drawable.ic_folder, R.string.files, FilesScreen(this))
         )
-        selected = savedInstanceState?.getInt("tab") ?: 0
+        selected = (savedInstanceState?.getInt("tab") ?: if (Settings.resumeTab) Settings.lastTab else Settings.startTab)
+            .coerceIn(tabs.indices)
         page = when {
             Player.server == null || savedInstanceState?.getString("page") == "servers" -> serverScreen
             savedInstanceState?.getString("page") == "settings" -> settingsScreen
@@ -101,6 +103,7 @@ class MainActivity : Activity(), Player.Listener {
     override fun onStart() {
         super.onStart()
         started = true
+        applyKeepScreenOn()
         PlaybackService.dismissed = false
         Player.addListener(this)
         Player.onError = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
@@ -128,7 +131,8 @@ class MainActivity : Activity(), Player.Listener {
         when {
             screen.back() -> {}
             page != null && Player.server != null -> closePage()
-            page == null && selected != 0 -> select(0)
+            // Back to where the app starts, before leaving it
+            page == null && !Settings.resumeTab && selected != Settings.startTab -> select(Settings.startTab)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
     }
@@ -154,6 +158,14 @@ class MainActivity : Activity(), Player.Listener {
     fun isShowing(s: Screen) = started && screen === s
 
     fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    /** The names of the tabs, for the settings. */
+    val tabNames get() = tabs.map { getString(it.title) }
+
+    fun applyKeepScreenOn() {
+        if (Settings.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
 
     fun openServers() {
         page = serverScreen
@@ -224,6 +236,7 @@ class MainActivity : Activity(), Player.Listener {
 
     private fun select(index: Int) {
         selected = index
+        Settings.lastTab = index
         showScreen()
     }
 

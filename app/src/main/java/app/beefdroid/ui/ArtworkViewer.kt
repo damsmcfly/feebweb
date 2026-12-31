@@ -16,6 +16,7 @@ import android.view.View
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
+import app.beefdroid.Settings
 import kotlin.math.min
 
 /** The current artwork on the whole screen. Pinch or double tap to zoom, tap to close. */
@@ -26,6 +27,7 @@ class ArtworkViewer(activity: MainActivity, art: Bitmap) :
         val image = ZoomView(activity) { dismiss() }
         image.contentDescription = activity.getString(R.string.artwork)
         image.bitmap = art
+        image.keepScreenOn = Settings.keepScreenOn
         setContentView(image)
         // The volume keys keep working on the computer
         setOnKeyListener { _, code, event ->

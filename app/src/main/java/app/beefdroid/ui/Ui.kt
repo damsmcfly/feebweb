@@ -146,7 +146,7 @@ fun Context.list() = ListView(this).apply {
 }
 
 /** A two-line list row, reused by every list in the app. */
-class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val artwork: Boolean = false) : LinearLayout(context) {
+class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val artwork: Boolean = false, hasIcon: Boolean = true) : LinearLayout(context) {
     val icon = context.icon(R.drawable.ic_note, R.color.text_dim)
     val title = context.label(16f)
     val subtitle = context.label(13f, R.color.text_dim)
@@ -174,7 +174,7 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
         val size = if (artwork) 48 else 24
         put(icon, size, size)
         put(context.column {
-            setPadding(context.dp(if (artwork) 12 else 16), 0, context.dp(12), 0)
+            setPadding(context.dp(if (artwork) 12 else if (hasIcon) 16 else 0), 0, context.dp(12), 0)
             put(title, FILL)
             put(subtitle, FILL)
         }, 0, WRAP, 1f)

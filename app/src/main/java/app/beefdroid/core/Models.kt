@@ -136,6 +136,8 @@ data class Track(val index: Int, val columns: List<String>) {
 data class TrackPage(val offset: Int, val totalCount: Int, val tracks: List<Track>)
 
 data class QueueItem(val playlistId: String, val itemIndex: Int, val columns: List<String>) {
+    fun isSame(other: QueueItem) = playlistId == other.playlistId && itemIndex == other.itemIndex
+
     val title get() = columns.column(0)
     val artist get() = columns.column(1)
 }

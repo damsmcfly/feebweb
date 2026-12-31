@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
+import app.beefdroid.Settings
 
 class QueueScreen(activity: MainActivity) : Screen(activity) {
     private val list = activity.list()
@@ -29,6 +30,11 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
         empty.show(c.getString(R.string.empty_queue))
         list.emptyView = empty
         list.adapter = adapter
+        list.setOnItemClickListener { _, _, i, _ ->
+            val item = adapter.getItem(i)
+            val keep = Settings.keepQueuedAhead
+            Player.load({ it.playFromQueue(i, item, keep) }, {})
+        }
         put(frame, FILL, 0, 1f)
     }
 
@@ -42,8 +48,6 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
         override fun getCount() = Player.queue.size
         override fun getItem(position: Int) = Player.queue[position]
         override fun getItemId(position: Int) = position.toLong()
-        override fun areAllItemsEnabled() = false
-        override fun isEnabled(position: Int) = false
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val row = convertView as? RowView ?: RowView(activity, R.drawable.ic_close)

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 
-/** How the app looks. The computers to connect to are kept by [Player]. */
+/** How the app looks and behaves. The computers to connect to are kept by [Player]. */
 object Settings {
     /** Every accent is a theme overlay, so that dialogs and text fields follow it too. */
     enum class Accent(val style: Int, val color: Int, val title: Int) {
@@ -35,6 +35,28 @@ object Settings {
     var accent: Accent
         get() = Accent.available.find { it.name == prefs.getString("accent", null) } ?: Accent.RED
         set(value) = prefs.edit().putString("accent", value.name).apply()
+
+    /** Start on the tab which was open last, instead of always on [startTab]. */
+    var resumeTab: Boolean
+        get() = prefs.getBoolean("resume_tab", false)
+        set(value) = prefs.edit().putBoolean("resume_tab", value).apply()
+
+    var startTab: Int
+        get() = prefs.getInt("start_tab", 0)
+        set(value) = prefs.edit().putInt("start_tab", value).apply()
+
+    var lastTab: Int
+        get() = prefs.getInt("last_tab", 0)
+        set(value) = prefs.edit().putInt("last_tab", value).apply()
+
+    var keepScreenOn: Boolean
+        get() = prefs.getBoolean("keep_screen_on", false)
+        set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()
+
+    /** Whether playing a track from the queue spares the ones before it. */
+    var keepQueuedAhead: Boolean
+        get() = prefs.getBoolean("keep_queued_ahead", false)
+        set(value) = prefs.edit().putBoolean("keep_queued_ahead", value).apply()
 
     /** Covers in playlists. The one of the current track is always shown. */
     var showArtwork: Boolean
