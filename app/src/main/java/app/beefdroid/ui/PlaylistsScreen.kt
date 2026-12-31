@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
+import app.beefdroid.Settings
 import app.beefdroid.core.Playlist
 import app.beefdroid.core.Track
 
@@ -95,8 +96,6 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     override fun show() {
-        Thumbnails.onProgress = ::showCount
-        Thumbnails.onSavedAll = { activity.toast(if (it) R.string.covers_saved else R.string.covers_failed) }
         showPlaylist()
         if (outdated) refresh()
         adapter.notifyDataSetChanged()
@@ -132,7 +131,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         // On a narrow screen the arrow has to stay visible next to a long name
         name.maxWidth = activity.resources.displayMetrics.widthPixels - activity.dp(200)
         name.text = p?.title ?: activity.getString(R.string.playlists)
-        showCount()
+        count.text = if (p == null) "" else activity.resources.getQuantityString(R.plurals.tracks, p.itemCount, p.itemCount)
         if (p?.id != shownId) {
             shownId = p?.id
             pages.clear()
@@ -143,17 +142,6 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             refresh()
         }
         showEmptyText()
-    }
-
-    private fun showCount() {
-        val p = playlist
-        val saving = Thumbnails.progress(p?.id)
-        count.text = when {
-            p == null -> ""
-            saving == null -> activity.resources.getQuantityString(R.plurals.tracks, p.itemCount, p.itemCount)
-            saving.second == 0 -> activity.getString(R.string.loading)
-            else -> activity.getString(R.string.saving_covers, saving.first, saving.second)
-        }
     }
 
     private fun refresh() {
@@ -171,7 +159,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     private fun loadArtworkAhead() {
-        val id = shownId ?: return
+        val id = shownId?.takeIf { Settings.showArtwork } ?: return
         val next = list.lastVisiblePosition + 1
         if (next > 0) Thumbnails.loadAhead(id, (next until next + AHEAD).filter { results != null || it / PAGE !in stale }.mapNotNull(adapter::getItem))
     }
@@ -303,8 +291,6 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
                     R.string.sort_random to { Player.run { it.shufflePlaylist(p.id) } }
                 )
             },
-            if (Thumbnails.progress(p.id) != null) R.string.stop_saving_covers to { Thumbnails.stopSaving() }
-            else R.string.save_covers to { Thumbnails.saveAll(p.id) },
             R.string.clear to {
                 activity.confirm(activity.getString(R.string.clear_question, p.title), R.string.clear) { Player.run { it.clearPlaylist(p.id) } }
             },
@@ -331,15 +317,16 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
                 if (page !in pages || page in stale) loadPage(page)
             }
             val track = getItem(position)
+            val note = if (Settings.showArtwork) R.drawable.ic_note else 0
             if (track == null) {
-                row.bind("…", " ", "", R.drawable.ic_note)
+                row.bind("…", " ", "", note)
                 Thumbnails.cancel(row.icon)
             } else {
                 val item = Player.state?.item
                 val active = item != null && item.index == track.index && item.playlistId == shownId
                 val details = listOf(track.artist, track.album).filter { it.isNotEmpty() }.joinToString(" · ")
-                row.bind(track.title, details, track.length, R.drawable.ic_note, active)
-                shownId?.let { Thumbnails.show(row.icon, it, track, load = results != null || position / PAGE !in stale) }
+                row.bind(track.title, details, track.length, note, active)
+                if (Settings.showArtwork) shownId?.let { Thumbnails.show(row.icon, it, track, load = results != null || position / PAGE !in stale) }
                 row.icon.invalidateOutline()
             }
             return row

@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
@@ -19,6 +20,12 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val preview = CoverView(activity)
     private val cornersText = activity.label(13f, R.color.text_dim)
     private val artwork = RowView(activity).apply { subtitle.maxLines = 3 }
+    private val showArtwork = RowView(activity).apply { subtitle.maxLines = 5 }
+    private val artworkSwitch = Switch(activity).apply {
+        // The whole row can be tapped
+        isClickable = false
+        isFocusable = false
+    }
     private var outputs: Outputs? = null
 
     override val view: View = activity.column {
@@ -41,7 +48,15 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 accents(this)
                 heading(R.string.corners)
                 corners(this)
-                heading(R.string.saved_artwork)
+                heading(R.string.album_artwork)
+                showArtwork.setOnClickListener {
+                    Settings.showArtwork = !Settings.showArtwork
+                    Thumbnails.playlistsChanged()
+                    showArtwork()
+                }
+                showArtwork.background = c.rowBackground()
+                showArtwork.put(artworkSwitch)
+                put(showArtwork, FILL)
                 artwork.setOnClickListener {
                     c.confirm(c.getString(R.string.delete_artwork_question), R.string.delete) { Thumbnails.deleteAll { showArtwork() } }
                 }
@@ -124,6 +139,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         preview.show(Player.artwork, 24)
         showCorners()
         showServer()
+        Thumbnails.onProgress = ::showArtwork
         showArtwork()
         loadOutputs()
     }
@@ -141,13 +157,22 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     override fun reset() { outputs = null }
 
-    private fun showArtwork() = Thumbnails.stats {
-        val speed = if (it.megabytes == 0.0) "" else
-            "\n" + activity.getString(R.string.artwork_speed, it.waitSeconds, it.downloadSeconds, it.megabytes)
-        artwork.bind(
-            activity.resources.getQuantityString(R.plurals.covers, it.saved, it.saved),
-            activity.getString(R.string.tap_to_delete) + speed, "", R.drawable.ic_note
-        )
+    private fun showArtwork() {
+        artworkSwitch.isChecked = Settings.showArtwork
+        showArtwork.bind(activity.getString(R.string.show_artwork), activity.getString(R.string.show_artwork_help), "", R.drawable.ic_list)
+        Thumbnails.stats {
+            val saving = Thumbnails.progress
+            val details = when {
+                saving != null -> activity.getString(R.string.saving_covers, saving.first, saving.second)
+                it.megabytes == 0.0 -> ""
+                else -> activity.getString(R.string.artwork_speed, it.waitSeconds, it.downloadSeconds, it.megabytes)
+            }
+            artwork.bind(
+                activity.resources.getQuantityString(R.plurals.covers, it.saved, it.saved),
+                listOf(details, activity.getString(R.string.tap_to_delete)).filter { it.isNotEmpty() }.joinToString("\n"),
+                "", R.drawable.ic_note
+            )
+        }
     }
 
     private fun showServer() = server.bind(

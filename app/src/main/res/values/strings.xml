@@ -114,12 +114,10 @@
     <string name="error_host">No computer with this name was found</string>
     <string name="error_unreachable">Can’t reach the player. Is your computer on, and your phone on the same network?</string>
     <string name="error_unknown">Something went wrong</string>
-    <string name="save_covers">Save all covers</string>
-    <string name="stop_saving_covers">Stop saving covers</string>
     <string name="saving_covers">Saving covers: %1$d of %2$d</string>
-    <string name="covers_saved">All covers are saved</string>
-    <string name="covers_failed">Some covers couldn’t be saved. Try again later.</string>
-    <string name="saved_artwork">Playlist artwork</string>
+    <string name="album_artwork">Album artwork</string>
+    <string name="show_artwork">Show album artwork</string>
+    <string name="show_artwork_help">Show covers in playlists. Small copies are saved on this phone over Wi‑Fi, and deleted when an album is no longer in any playlist.</string>
     <string name="tap_to_delete">Tap to delete and load again</string>
     <string name="delete_artwork_question">Delete the small covers saved on this phone? They load again when needed.</string>
     <string name="artwork_speed">Average load: %1$.1f s waiting for the player, %2$.1f s downloading %3$.1f MB</string>

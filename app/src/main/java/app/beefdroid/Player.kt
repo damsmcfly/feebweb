@@ -96,6 +96,7 @@ object Player {
 
     fun forget(old: Server) {
         save(servers.filter { it.url != old.url })
+        Thumbnails.forget(old.url)
         if (server?.url != old.url) return
         disconnect()
         server = null
@@ -221,6 +222,7 @@ object Player {
             Thumbnails.tracksChanged()
             notify(Change.TRACKS)
         }
+        if (tracks || newPlaylists != null) Thumbnails.playlistsChanged()
         if (newQueue != null) { queue = newQueue; notify(Change.QUEUE) }
         if (newState != null) {
             setState(newState)

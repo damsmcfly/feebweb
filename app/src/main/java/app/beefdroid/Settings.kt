@@ -36,6 +36,11 @@ object Settings {
         get() = Accent.available.find { it.name == prefs.getString("accent", null) } ?: Accent.RED
         set(value) = prefs.edit().putString("accent", value.name).apply()
 
+    /** Covers in playlists. The one of the current track is always shown. */
+    var showArtwork: Boolean
+        get() = prefs.getBoolean("artwork", true)
+        set(value) = prefs.edit().putBoolean("artwork", value).apply()
+
     /** Corner radius of artwork, in percent of its size. */
     var corners: Int
         get() = prefs.getInt("corners", DEFAULT_CORNERS).coerceIn(0, MAX_CORNERS)

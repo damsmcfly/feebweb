@@ -3,9 +3,11 @@ package app.beefdroid.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
 import android.util.LruCache
 import android.widget.ImageView
 import app.beefdroid.Player
+import app.beefdroid.Settings
 import app.beefdroid.core.Track
 import java.io.File
 import java.io.IOException
@@ -16,8 +18,9 @@ import java.util.concurrent.Executors
  * Small covers for track lists. Main thread only.
  *
  * They are slow to get: Beefweb only serves full-size images, and foobar2000 looks them up one by one on its
- * main thread. So tracks of the same album share one, small copies are kept on the phone, what is on screen
- * goes first, and the next rows are loaded ahead when there is nothing else to do.
+ * main thread. So tracks of the same album share one, and small copies are kept on the phone. What is on
+ * screen goes first, then the next rows. When there is nothing else to do, the covers of all playlists are
+ * saved in advance, and those which aren't in any playlist anymore are deleted.
  */
 object Thumbnails {
     private class Request(val key: String, val file: File, val playlist: String, val index: Int) {
@@ -25,9 +28,11 @@ object Thumbnails {
         var ahead = false
     }
 
-    /** Saving every cover of a playlist, one at a time and only when nothing else is loading. */
-    private class SaveAll(val playlist: String) {
-        val queue = ArrayDeque<Track>()
+    private class Wanted(val playlist: String, val track: Track)
+
+    /** Brings the saved covers in line with the playlists. */
+    private class Sync(val signature: Any) {
+        val queue = ArrayDeque<Wanted>()
         var total = 0
         var current: Request? = null
         var failures = 0
@@ -39,7 +44,8 @@ object Thumbnails {
     /** Averages of the latest downloads, to tell a slow player from a slow network. */
     class Stats(val saved: Int, val waitSeconds: Double, val downloadSeconds: Double, val megabytes: Double)
 
-    private lateinit var folder: File
+    private lateinit var root: File
+    private lateinit var connectivity: ConnectivityManager
     private var size = 0
     private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
@@ -50,122 +56,55 @@ object Thumbnails {
     private val requests = HashMap<String, Request>()
     private val waiting = ArrayList<Request>()
     private val running = HashSet<Request>()
-    private var saveAll: SaveAll? = null
+    private val timings = ArrayDeque<Timing>()
 
     /** Changes with the playlists, whose tracks may then have other numbers. */
     @Volatile private var epoch = 0
 
+    private var sync: Sync? = null
+    private var syncedSignature: Any? = null
+    private val startSync = Runnable { startSync() }
+    private val continueSync = Runnable { continueSync() }
+
     /** Tells the visible screen about [progress]. */
     var onProgress: () -> Unit = {}
-
-    /** Called at the end of [saveAll], with false if it had to give up. */
-    var onSavedAll: (Boolean) -> Unit = {}
-
-    private val timings = ArrayDeque<Timing>()
 
     // Separate, so that saved covers never wait for downloads
     private val disk = Executors.newSingleThreadExecutor()
     private val network = Executors.newFixedThreadPool(PARALLEL)
 
     fun init(context: Context) {
-        folder = File(context.cacheDir, "thumbnails")
+        root = File(context.cacheDir, "thumbnails")
+        connectivity = context.getSystemService(ConnectivityManager::class.java)
         size = (64 * context.resources.displayMetrics.density).toInt()
-        disk.execute {
-            folder.mkdirs()
-            val files = folder.listFiles().orEmpty()
-            if (files.size > MAX_FILES) files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES * 3 / 4).forEach { it.delete() }
-        }
     }
 
     /** Forgets what is in memory, for another player. */
     fun clear() {
         epoch++
-        saveAll = null
+        syncedSignature = null
+        cancelSync()
         cache.evictAll()
         missing.clear()
         requests.clear()
         waiting.clear()
         running.clear()
         timings.clear()
-        onProgress()
     }
 
-    /** Unfinished requests may be for the wrong tracks now. The screen asks again once it knows the new ones. */
-    fun tracksChanged() {
-        epoch++
-        requests.clear()
-        waiting.clear()
-        saveAll?.let(::plan)
-    }
-
-    // --- Saving a whole playlist ---
-
-    /** How many covers of [playlist] are done, and how many there are; null if they aren't being saved. */
-    fun progress(playlist: String?): Pair<Int, Int>? =
-        saveAll?.takeIf { it.playlist == playlist }?.let { it.total - it.queue.size - (if (it.current == null) 0 else 1) to it.total }
-
-    fun saveAll(playlist: String) {
-        val job = SaveAll(playlist)
-        saveAll = job
-        plan(job)
-        onProgress()
-    }
-
-    fun stopSaving() {
-        saveAll = null
-        dropUnwanted()
-        onProgress()
-    }
-
-    /** Finds out what is left to do. Also used to start over when the playlist changes on the way. */
-    private fun plan(job: SaveAll) {
-        job.queue.clear()
-        job.current = null
-        val started = epoch
-        Player.load({ c ->
-            val tracks = c.allTracks(job.playlist).distinctBy(::keyOf)
-            tracks.size to tracks.filter { val f = fileOf(keyOf(it)); !f.exists() || (f.length() == 0L && isOld(f)) }
-        }, { (total, left) ->
-            if (saveAll === job && epoch == started) {
-                job.total = total
-                job.queue += left
-                next()
-                saveNext()
-            }
-        }, network) { if (saveAll === job && epoch == started) endSaving(false) }
-    }
-
-    private fun saveNext() {
-        val job = saveAll ?: return
-        if (job.current != null) return
-        val track = job.queue.removeFirstOrNull() ?: return endSaving(true)
-        job.current = request(keyOf(track), job.playlist, track)
-        onProgress()
-    }
-
-    private fun endSaving(success: Boolean) {
-        saveAll = null
-        onProgress()
-        onSavedAll(success)
-    }
-
-    /** [request] is over, one way or the other. */
-    private fun settled(request: Request, success: Boolean) {
-        val job = saveAll?.takeIf { it.current === request } ?: return
-        job.current = null
-        job.failures = if (success) 0 else job.failures + 1
-        if (job.failures >= MAX_FAILURES) endSaving(false) else saveNext()
-    }
-
-    // --- Lists ---
-
-    /** Also deletes the saved copies, for covers that changed on the computer. */
+    /** Deletes the saved copies too, and loads them again, for covers that changed on the computer. */
     fun deleteAll(done: () -> Unit) {
         clear()
         disk.execute {
-            folder.listFiles().orEmpty().forEach { it.delete() }
-            Player.main.post(done)
+            root.deleteRecursively()
+            Player.main.post { done(); playlistsChanged() }
         }
+    }
+
+    /** Deletes what was saved for a player that was removed from the list. */
+    fun forget(url: String) {
+        val folder = folderOf(url)
+        disk.execute { folder.deleteRecursively() }
     }
 
     fun stats(done: (Stats) -> Unit) {
@@ -173,11 +112,108 @@ object Thumbnails {
         val wait = average { it.wait } / 1000
         val download = average { it.download } / 1000
         val megabytes = average { it.bytes } / 1e6
+        val folder = folderOf(Player.server?.url)
         disk.execute {
-            val saved = folder.listFiles().orEmpty().count { it.length() > 0 }
+            val saved = folder.listFiles().orEmpty().count { it.length() > 0 && !it.name.endsWith(PART) }
             Player.main.post { done(Stats(saved, wait, download, megabytes)) }
         }
     }
+
+    // --- Following the playlists ---
+
+    /** Unfinished requests may be for the wrong tracks now. The screen asks again once it knows the new ones. */
+    fun tracksChanged() {
+        epoch++
+        requests.clear()
+        waiting.clear()
+        if (sync != null) cancelSync()
+    }
+
+    /** Saves and deletes covers as needed. Cheap to call if nothing was added or removed. */
+    fun playlistsChanged() {
+        if (!Settings.showArtwork) return cancelSync()
+        if (sync == null && signature() == syncedSignature) return
+        cancelSync()
+        // Changes tend to come in groups
+        Player.main.postDelayed(startSync, SYNC_DELAY)
+    }
+
+    /** How many covers are done, and how many there are; null when they aren't being saved. */
+    val progress: Pair<Int, Int>?
+        get() = sync?.takeIf { it.total > 0 }?.let { it.total - it.queue.size - (if (it.current == null) 0 else 1) to it.total }
+
+    private fun signature(): Any = Player.playlists.map { Triple(it.id, it.itemCount, it.totalTime) }
+
+    private fun cancelSync() {
+        Player.main.removeCallbacks(startSync)
+        Player.main.removeCallbacks(continueSync)
+        if (sync == null) return
+        sync = null
+        dropUnwanted()
+        onProgress()
+    }
+
+    private fun startSync() {
+        val playlists = Player.playlists.map { it.id }
+        val folder = folderOf(Player.server?.url)
+        val started = epoch
+        val job = Sync(signature())
+        sync = job
+        Player.load({ c ->
+            val wanted = LinkedHashMap<String, Wanted>()
+            for (id in playlists) for (track in c.allTracks(id)) {
+                if (epoch != started) throw IOException("The playlists changed")
+                wanted.getOrPut(keyOf(track)) { Wanted(id, track) }
+            }
+            val files = wanted.keys.associateWith { File(folder, nameOf(it)) }
+            // Only reached if every playlist could be read, so nothing gets deleted by accident
+            if (wanted.isNotEmpty()) clean(folder, files.values.mapTo(HashSet()) { it.name })
+            wanted.size to wanted.filterKeys { val f = files.getValue(it); !f.exists() || (f.length() == 0L && isOld(f)) }.values
+        }, { (total, left) ->
+            if (sync === job) {
+                job.total = total
+                job.queue += left
+                next()
+                continueSync()
+            }
+        }, network) { if (sync === job) cancelSync() }
+    }
+
+    private fun clean(folder: File, names: Set<String>) {
+        folder.mkdirs()
+        for (file in root.listFiles().orEmpty()) {
+            // Earlier versions didn't use a folder for each player
+            if (file.isFile && (file.name !in names || !file.renameTo(File(folder, file.name)))) file.delete()
+        }
+        for (file in folder.listFiles().orEmpty()) if (file.name.removeSuffix(PART) !in names) file.delete()
+    }
+
+    private fun continueSync() {
+        val job = sync ?: return
+        if (job.current != null) return
+        val wanted = job.queue.firstOrNull()
+        if (wanted == null) {
+            syncedSignature = job.signature
+            return cancelSync()
+        }
+        // Full-size covers are too much for a mobile data plan. Changing networks reconnects, which starts over.
+        if (connectivity.isActiveNetworkMetered) return cancelSync()
+        job.queue.removeFirst()
+        job.current = request(keyOf(wanted.track), wanted.playlist, wanted.track)
+        onProgress()
+    }
+
+    /** [request] is over, one way or the other. */
+    private fun settled(request: Request, success: Boolean) {
+        val job = sync?.takeIf { it.current === request } ?: return
+        job.current = null
+        job.failures = if (success) 0 else job.failures + 1
+        if (job.failures >= MAX_FAILURES) return cancelSync()
+        // Leaves the player some time for other things
+        Player.main.postDelayed(continueSync, SYNC_PAUSE)
+    }
+
+    // --- Lists ---
 
     /** Fills [view], which must be showing its placeholder. Without [load], only with a cover that is at hand. */
     fun show(view: ImageView, playlist: String, track: Track, load: Boolean = true) {
@@ -213,8 +249,14 @@ object Thumbnails {
     private fun keyOf(track: Track) =
         if (track.album.isEmpty()) "${track.artist}\u0000\u0000${track.title}" else "${track.artist}\u0000${track.album}"
 
+    private fun hash(text: String) =
+        MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun folderOf(url: String?) = File(root, "player-" + hash(url.orEmpty()))
+    private fun nameOf(key: String) = hash("${Player.server?.url}\u0000$key")
+
     private fun dropUnwanted() {
-        waiting.removeAll { r -> (r.views.isEmpty() && !r.ahead && r !== saveAll?.current).also { if (it) requests -= r.key } }
+        waiting.removeAll { r -> (r.views.isEmpty() && !r.ahead && r !== sync?.current).also { if (it) requests -= r.key } }
     }
 
     private fun display(view: ImageView, bitmap: Bitmap) {
@@ -223,17 +265,10 @@ object Thumbnails {
         view.setImageBitmap(bitmap)
     }
 
-    private fun fileOf(key: String): File {
-        val hash = MessageDigest.getInstance("SHA-1").digest("${Player.server?.url}\u0000$key".toByteArray())
-        return File(folder, hash.joinToString("") { "%02x".format(it) })
-    }
-
-    private fun isOld(file: File) = System.currentTimeMillis() - file.lastModified() >= MISSING_TIME
-
     /** Joins an unfinished request, or starts one by looking for a saved copy. */
     private fun request(key: String, playlist: String, track: Track): Request {
         requests[key]?.let { return it }
-        val request = Request(key, fileOf(key), playlist, track.index)
+        val request = Request(key, File(folderOf(Player.server?.url), nameOf(key)), playlist, track.index)
         requests[key] = request
         disk.execute {
             val saved = try { read(request.file) } catch (e: Exception) { null }
@@ -263,7 +298,7 @@ object Thumbnails {
 
     private fun next() {
         while (running.size < PARALLEL) {
-            // The newest one is most likely still on screen. Loading ahead must not get in its way.
+            // The newest one is most likely still on screen. The others must not get in its way.
             val request = waiting.lastOrNull { it.views.isNotEmpty() }
                 ?: waiting.firstOrNull()?.takeIf { running.isEmpty() }
                 ?: return
@@ -299,6 +334,10 @@ object Thumbnails {
         }
     }
 
+    // --- Files ---
+
+    private fun isOld(file: File) = System.currentTimeMillis() - file.lastModified() >= MISSING_TIME
+
     /** Tracks without a cover are remembered as an empty file for some days, as looking for nothing is slow too. */
     private fun read(file: File): Saved? {
         if (!file.exists()) return null
@@ -307,13 +346,16 @@ object Thumbnails {
     }
 
     private fun write(file: File, bitmap: Bitmap?) {
-        val part = File(file.path + ".part")
+        file.parentFile?.mkdirs()
+        val part = File(file.path + PART)
         part.outputStream().use { bitmap?.compress(Bitmap.CompressFormat.JPEG, 88, it) }
         part.renameTo(file)
     }
 
+    private const val PART = ".part"
     private const val PARALLEL = 2
     private const val MAX_FAILURES = 3
-    private const val MAX_FILES = 8000
+    private const val SYNC_DELAY = 3_000L
+    private const val SYNC_PAUSE = 300L
     private const val MISSING_TIME = 3 * 24 * 3600 * 1000L
 }
