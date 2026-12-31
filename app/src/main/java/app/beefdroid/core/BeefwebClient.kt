@@ -256,13 +256,13 @@ class BeefwebClient(val server: Server) {
 
     /**
      * The picture which represents a folder, or null if there is none: a file inside it, or the one in the tags of
-     * its songs, or else the same in its subfolders. Tries another one if [decode] can't use the first.
+     * its songs, or else the same in its subfolders and theirs, as in genre/artist/album. Tries another one if [decode] can't use the first.
      * Beefweb can list all files, but only serves those in folders which its configuration maps to a URL; see
      * [FolderSetup].
      */
     fun <T : Any> folderArtwork(root: String, folder: String, decode: (ByteArray) -> T?): T? {
         val search = FolderSearch(root, decode)
-        search.run(folder, 1)?.let { return it }
+        search.run(folder, FOLDER_DEPTH)?.let { return it }
         if (search.problem.isEmpty()) return null
         throw if (search.temporary) IOException(search.problem)
         else if (search.served) UnreadableException(search.problem)
@@ -273,14 +273,17 @@ class BeefwebClient(val server: Server) {
         var problem = ""
         var served = false
         var temporary = false
+        private var visited = 0
 
         fun run(folder: String, depth: Int): T? {
+            // Somewhere there has to be an end
+            if (++visited > MAX_VISITED) return null
             val answer = getJson("api/browser/entries", listOf("path" to folder))
             val separator = answer.optString("pathSeparator", "/")
             val entries = answer.optJSONArray("entries")
             if (entries == null || entries.length() == 0) {
                 // Beefweb doesn't report errors here. A drive which is waking up looks like an empty folder.
-                if (depth > 0) throw IOException("$folder: the list of files is empty")
+                if (visited == 1) throw IOException("$folder: the list of files is empty")
                 return null
             }
             val pictures = Parse.folderPictures(entries)
@@ -290,7 +293,7 @@ class BeefwebClient(val server: Server) {
             if (size >= Parse.BIG_PICTURE && songs.isNotEmpty())
                 attempt(songs[0], separator) { embedded(it, (size / 3).toInt().coerceAtMost(MAX_ARTWORK)) }?.let { return it }
             for (picture in pictures.take(3)) attempt(picture, separator, ::image)?.let { return it }
-            for (song in songs.take(1 + depth)) attempt(song, separator) { embedded(it, MAX_ARTWORK) }?.let { return it }
+            for (song in songs.take(if (visited == 1) 2 else 1)) attempt(song, separator) { embedded(it, MAX_ARTWORK) }?.let { return it }
             if (depth > 0) for (sub in Parse.subfolders(entries).take(3)) run(sub, depth - 1)?.let { return it }
             return null
         }
@@ -503,6 +506,8 @@ class BeefwebClient(val server: Server) {
         private const val EVENT_TIMEOUT = 40_000
         private const val STEP_TIMEOUT = 1_500_000_000L
         private const val MAX_STEPS = 300
+        private const val FOLDER_DEPTH = 2
+        private const val MAX_VISITED = 13
         private const val MAX_JSON = 64 * 1024 * 1024
         private const val MAX_ARTWORK = 32 * 1024 * 1024
         private const val MAX_ERROR = 64 * 1024

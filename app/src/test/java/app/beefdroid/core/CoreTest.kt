@@ -360,6 +360,29 @@ class CoreTest {
         assertEquals(true, body.get("replace"))
     }
 
+    @Test fun pictureTwoLevelsDown() {
+        // genre/artist/album, where only the second artist has a picture
+        var hasPicture = true
+        fun dir(path: String) = """{"name":"${path.substringAfterLast('/')}","path":"$path","type":"D","size":-1}"""
+        hooks["GET /api/browser/entries"] = {
+            val path = requests.last().substringAfter("path=")
+            val entries = when (path.count { it == '/' }) {
+                2 -> (1..200).joinToString(",") { dir("$path/${it + 1000}") }
+                3 -> (1..5).joinToString(",") { dir("$path/$it") }
+                else -> if (hasPicture && path == "/m/Punk/1002/1") """{"name":"cover.jpg","path":"$path/cover.jpg","type":"F","size":9000}"""
+                    else """{"name":"1.wav","path":"$path/1.wav","type":"F","size":9000}"""
+            }
+            reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[$entries]}""")
+        }
+        replies["GET /" + FolderSetup.prefix("/m") + "/Punk/1002/1/cover.jpg"] = Reply(200, "image/jpeg", byteArrayOf(6))
+        assertArrayEquals(byteArrayOf(6), client().folderArtwork("/m", "/m/Punk") { it })
+        // Doesn't go through hundreds of folders in vain
+        hasPicture = false
+        requests.clear()
+        assertNull(client().folderArtwork("/m", "/m/Punk") { it })
+        assertEquals(13, requests.size)
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))
