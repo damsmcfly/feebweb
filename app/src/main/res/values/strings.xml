@@ -135,6 +135,7 @@
     <string name="folder_covers">Covers in Files</string>
     <string name="folder_covers_on">Working. Shows cover, folder or front, or else any picture in the folder.</string>
     <string name="folder_covers_off">Needs a one-time setup on your computer. Tap for instructions.</string>
+    <string name="folder_problem">Last problem: %1$s</string>
     <string name="folder_setup">1. In foobar2000, hold Shift, open the File menu and choose the item which browses the profile (or configuration) folder. Open the beefweb folder inside it.\n\nIf you can’t find that item:\n• Installed version: press Win+R and enter %%APPDATA%%\\foobar2000-v2\\beefweb\n• Portable version: look for profile\\beefweb next to foobar2000.exe\n\n2. Close foobar2000.\n\n3. In the beefweb folder, create a text file named config.json with this text:\n\n%1$s\n4. Start foobar2000 again.\n\nIf config.json exists already, add only the urlMappings part to it.\n\nNote: everyone who can connect to Beefweb can then download all files in these folders. Set a password in Beefweb if others use your network.</string>
     <string name="send_text">Send the text</string>
     <string name="tap_to_delete">Tap to delete and load again</string>

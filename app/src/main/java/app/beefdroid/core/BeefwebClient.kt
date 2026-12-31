@@ -13,7 +13,12 @@ import java.util.Base64
 import kotlin.math.abs
 
 /** Beefweb isn't set up to serve this file. */
-class NotServedException : IOException("Not served")
+class NotServedException(message: String) : IOException(message)
+
+/** The pictures of a folder can't be used. */
+class UnreadableException(message: String) : IOException(message)
+
+class TooBigException : IOException("The answer is too big")
 
 class ApiException(val status: Int, message: String) : IOException(message)
 
@@ -106,7 +111,7 @@ class BeefwebClient(val server: Server) {
             val start = System.nanoTime()
             checkStatus(c)
             val answered = System.nanoTime()
-            val bytes = readAll(c.inputStream, MAX_ARTWORK)
+            val bytes = readAll(c.inputStream, MAX_ARTWORK, c.contentLength)
             measured((answered - start) / 1_000_000, (System.nanoTime() - answered) / 1_000_000, bytes.size)
             bytes
         } finally {
@@ -250,14 +255,31 @@ class BeefwebClient(val server: Server) {
         Parse.entries(getJson("api/browser/entries", listOf("path" to path)).optJSONArray("entries"))
 
     /**
-     * The picture inside a folder, or null if it has none. Beefweb can list all files, but only serves those
-     * in folders which its configuration maps to a URL; see [FolderSetup].
+     * The picture inside a folder, or null if it has none. Tries another one if [decode] can't read the first.
+     * Beefweb can list all files, but only serves those in folders which its configuration maps to a URL; see
+     * [FolderSetup].
      */
-    fun folderArtwork(root: String, folder: String): ByteArray? {
+    fun <T : Any> folderArtwork(root: String, folder: String, decode: (ByteArray) -> T?): T? {
         val answer = getJson("api/browser/entries", listOf("path" to folder))
-        val picture = Parse.folderImage(answer.optJSONArray("entries")) ?: return null
-        val url = FolderSetup.url(root, picture, answer.optString("pathSeparator", "/")) ?: throw NotServedException()
-        return image(url) ?: throw NotServedException()
+        val separator = answer.optString("pathSeparator", "/")
+        val entries = answer.optJSONArray("entries")
+        var pictures = Parse.folderPictures(entries)
+        if (pictures.isEmpty()) for (sub in Parse.subfolders(entries).take(3)) {
+            pictures = Parse.folderPictures(getJson("api/browser/entries", listOf("path" to sub)).optJSONArray("entries"))
+            if (pictures.isNotEmpty()) break
+        }
+        if (pictures.isEmpty()) return null
+        var problem = ""
+        var served = false
+        for (picture in pictures.take(3)) {
+            val url = FolderSetup.url(root, picture.path, separator) ?: throw NotServedException(picture.path)
+            val bytes = try { image(url) } catch (e: TooBigException) { served = true; problem = "${picture.path}: too big"; continue }
+            if (bytes == null) { problem = "${picture.path}: not found"; continue }
+            served = true
+            decode(bytes)?.let { return it }
+            problem = "${picture.path}: not a readable picture"
+        }
+        throw if (served) UnreadableException(problem) else NotServedException(problem)
     }
 
     fun outputs(): Outputs = Parse.outputs(getJson("api/outputs").getJSONObject("outputs"))
@@ -362,14 +384,15 @@ class BeefwebClient(val server: Server) {
         throw ApiException(status, if (message.isNullOrEmpty()) "The player answered with error $status" else message)
     }
 
-    private fun readAll(input: InputStream, limit: Int): ByteArray = input.use {
-        val out = ByteArrayOutputStream()
+    private fun readAll(input: InputStream, limit: Int, expected: Int = -1): ByteArray = input.use {
+        if (expected > limit) throw TooBigException()
+        val out = ByteArrayOutputStream(maxOf(expected, 1024))
         val buffer = ByteArray(16 * 1024)
         while (true) {
             val n = it.read(buffer)
             if (n < 0) break
             out.write(buffer, 0, n)
-            if (out.size() > limit) throw IOException("The answer is too big")
+            if (out.size() > limit) throw TooBigException()
         }
         out.toByteArray()
     }

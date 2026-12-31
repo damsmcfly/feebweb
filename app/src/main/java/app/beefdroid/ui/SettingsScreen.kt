@@ -26,7 +26,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val preview = CoverView(activity)
     private val cornersText = activity.label(13f, R.color.text_dim)
     private val artwork = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 3 }
-    private val folders = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 3 }
+    private val folders = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 7 }
     private val startTab = RowView(activity, hasIcon = false)
 
     /** Bring the switches and radio buttons in line with the settings. */
@@ -113,7 +113,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         refreshers.forEach { it() }
         folders.bind(
             activity.getString(R.string.folder_covers),
-            activity.getString(if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off)
+            activity.getString(if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off) +
+                (Thumbnails.folderProblem?.let { "\n" + activity.getString(R.string.folder_problem, it) } ?: "")
         )
         startTab.bind(activity.getString(R.string.start_tab), activity.tabNames[Settings.startTab.coerceIn(activity.tabNames.indices)])
         startTab.isEnabled = !Settings.resumeTab

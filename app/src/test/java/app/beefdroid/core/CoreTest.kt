@@ -217,7 +217,7 @@ class CoreTest {
     }
 
     @Test fun folderPictures() {
-        fun best(vararg names: String) = Parse.folderImage(org.json.JSONArray(names.map { org.json.JSONObject().put("name", it).put("path", it).put("type", "F") }))
+        fun best(vararg names: String) = Parse.folderPictures(org.json.JSONArray(names.map { org.json.JSONObject().put("name", it).put("path", it).put("type", "F") })).firstOrNull()?.path
         assertEquals("Folder.JPG", best("a.jpg", "Front.png", "Folder.JPG", "01.flac"))
         assertEquals("cover.png", best("folder.jpg", "cover.png"))
         assertEquals("Album - Front.jpg", best("Album - Back.jpg", "Album - Front.jpg"))
@@ -237,11 +237,35 @@ class CoreTest {
         assertEquals(2, mappings.length())
 
         reply("GET /api/browser/entries", """{"pathSeparator":"\\","entries":[{"name":"cover.jpg","type":"F","path":${org.json.JSONObject.quote(file)}}]}""")
-        try { client().folderArtwork(root, root + "\\Été & co\\100% #1"); fail() } catch (e: NotServedException) { }
+        try { client().folderArtwork(root, root + "\\Été & co\\100% #1") { it }; fail() } catch (e: NotServedException) { }
         replies["GET /$url"] = Reply(200, "image/jpeg", byteArrayOf(1, 2))
-        assertArrayEquals(byteArrayOf(1, 2), client().folderArtwork(root, root + "\\Été & co\\100% #1"))
+        assertArrayEquals(byteArrayOf(1, 2), client().folderArtwork(root, root + "\\Été & co\\100% #1") { it })
         reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[]}""")
-        assertNull(client().folderArtwork("/m", "/m/x"))
+        assertNull(client().folderArtwork("/m", "/m/x") { it })
+    }
+
+    @Test fun folderPictureFallbacks() {
+        fun file(path: String, size: Int = 10, type: String = "F") = """{"name":"${path.substringAfterLast('/')}","path":"$path","type":"$type","size":$size}"""
+        fun parse(vararg files: String) = Parse.folderPictures(org.json.JSONArray(files.joinToString(",", "[", "]"))).map { it.name }
+        // A small folder.jpg instead of a huge cover.png, but not a small back.jpg
+        assertEquals("folder.jpg", parse(file("/cover.png", 9_000_000), file("/folder.jpg", 200_000), file("/back.jpg", 1000)).first())
+        assertEquals("cover.png", parse(file("/cover.png", 9_000_000), file("/folder.jpg", 8_000_000), file("/back.jpg", 1000)).first())
+        // Unreadable, not found, fine
+        reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[${file("/m/a/cover.jpg")},${file("/m/a/folder.jpg")},${file("/m/a/x.jpg")}]}""")
+        val base = "GET /" + FolderSetup.prefix("/m") + "/a/"
+        replies[base + "cover.jpg"] = Reply(200, "image/jpeg", byteArrayOf(0))
+        replies[base + "x.jpg"] = Reply(200, "image/jpeg", byteArrayOf(7))
+        fun decode(b: ByteArray) = b[0].toInt().takeIf { it > 0 }
+        assertEquals(7, client().folderArtwork("/m", "/m/a", ::decode))
+        replies.remove(base + "x.jpg")
+        try { client().folderArtwork("/m", "/m/a", ::decode); fail() } catch (e: UnreadableException) { }
+        // Only in a subfolder, the one for scans first
+        hooks["GET /api/browser/entries"] = {
+            val sub = requests.last().endsWith("/m/b/Scans")
+            reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[${if (sub) file("/m/b/Scans/1.jpg") else file("/m/b/CD1", -1, "D") + "," + file("/m/b/Scans", -1, "D")}]}""")
+        }
+        replies["GET /" + FolderSetup.prefix("/m") + "/b/Scans/1.jpg"] = Reply(200, "image/jpeg", byteArrayOf(5))
+        assertEquals(5, client().folderArtwork("/m", "/m/b", ::decode))
     }
 
     @Test fun serverNames() {

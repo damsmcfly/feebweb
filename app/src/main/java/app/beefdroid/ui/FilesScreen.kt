@@ -55,7 +55,11 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         // The first attempt may have been made before the player was reachable
         if (change == Player.Change.CONNECTION && Player.connection == Player.Connection.ON) {
             Thumbnails.retryFolders()
-            if (level.entries == null) load(level) else adapter.notifyDataSetChanged()
+            if (level.entries == null) load(level)
+            else {
+                adapter.notifyDataSetChanged()
+                loadCovers()
+            }
         }
     }
 
@@ -82,7 +86,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     private fun display() {
         up.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
         title.text = level.entry?.name ?: activity.getString(R.string.files)
-        if (level.entries == null) load(level)
+        if (level.entries == null) load(level) else loadCovers()
         adapter.notifyDataSetChanged()
         list.setSelectionFromTop(level.position, level.offset)
     }
@@ -94,8 +98,16 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
             if (target === level) {
                 empty.show(activity.getString(if (target.entry == null) R.string.no_roots else R.string.empty_folder))
                 adapter.notifyDataSetChanged()
+                loadCovers()
             }
         }) { message -> if (target === level) empty.show(message) }
+    }
+
+    private fun loadCovers() {
+        val folders = level.entries.orEmpty().filter { it.isDirectory }
+        val root = levels.getOrNull(1)?.entry
+        // Inside an album, those of the list we came from may go on
+        if (Settings.showArtwork && root != null && folders.isNotEmpty()) list.post { Thumbnails.loadFolders(root, folders) }
     }
 
     private fun showMenu(entry: FsEntry) {

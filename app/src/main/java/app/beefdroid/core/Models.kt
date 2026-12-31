@@ -256,16 +256,38 @@ internal object Parse {
             .filter { !it.name.startsWith(".") }
             .sortedWith(compareBy<FsEntry> { !it.isDirectory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
-    /** Path of the picture which represents a folder, given its entries. */
-    fun folderImage(a: JSONArray?): String? {
-        fun base(e: FsEntry) = e.name.substringBeforeLast('.').lowercase()
-        val images = list(a) { FsEntry(it.optString("name"), it.optString("path"), it.optString("type") == "D") }
-            .filter { !it.isDirectory && !it.name.startsWith(".") && it.name.substringAfterLast('.', "").lowercase() in IMAGES }
-            .sortedBy { it.name.lowercase() }
-        for (name in COVER_NAMES) images.find { base(it) == name }?.let { return it.path }
-        // Such as "Album - front.jpg"
-        for (name in COVER_NAMES) images.find { name in base(it) }?.let { return it.path }
-        return images.firstOrNull()?.path
+    class Picture(val name: String, val path: String, val size: Long)
+
+    /**
+     * Pictures which can represent a folder, the best ones first: cover, folder, front, names which contain one
+     * of these, and then any other. Between the first three a much smaller file wins, as they show the same.
+     */
+    fun folderPictures(a: JSONArray?): List<Picture> {
+        fun rank(name: String): Int {
+            val base = name.substringBeforeLast('.').lowercase()
+            val exact = COVER_NAMES.indexOf(base)
+            if (exact >= 0) return exact
+            val part = COVER_NAMES.indexOfFirst { it in base }
+            return COVER_NAMES.size * (if (part >= 0) 1 else 2) + part.coerceAtLeast(0)
+        }
+        val sorted = list(a) { it }
+            .filter { it.optString("type") != "D" }
+            .map { Picture(it.optString("name"), it.optString("path"), it.optLong("size")) }
+            .filter { !it.name.startsWith(".") && it.name.substringAfterLast('.', "").lowercase() in IMAGES }
+            .sortedWith(compareBy<Picture> { rank(it.name) }.thenBy { it.name.lowercase() })
+        val best = sorted.firstOrNull() ?: return sorted
+        if (best.size < BIG_PICTURE) return sorted
+        val smaller = sorted.filter { rank(it.name) < COVER_NAMES.size && it.size in 1..best.size / 3 }.minByOrNull { it.size }
+        return if (smaller == null) sorted else listOf(smaller) + (sorted - smaller)
+    }
+
+    /** Subfolders to search if a folder has no picture itself: those for artwork, then the others, such as discs. */
+    fun subfolders(a: JSONArray?): List<String> {
+        val names = listOf("cover", "art", "scan", "front", "image")
+        return list(a) { FsEntry(it.optString("name"), it.optString("path"), it.optString("type") == "D") }
+            .filter { it.isDirectory && !it.name.startsWith(".") }
+            .sortedWith(compareBy<FsEntry> { e -> names.none { it in e.name.lowercase() } }.thenBy { it.name.lowercase() })
+            .map { it.path }
     }
 
     fun outputs(o: JSONObject): Outputs {
@@ -282,6 +304,7 @@ internal object Parse {
 
     const val LEGACY_MODE = "\u0000playbackMode"
 
+    private const val BIG_PICTURE = 600_000L
     private val COVER_NAMES = listOf("cover", "folder", "front")
     private val IMAGES = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 

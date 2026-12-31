@@ -13,6 +13,7 @@ import app.beefdroid.core.BeefwebClient
 import app.beefdroid.core.FsEntry
 import app.beefdroid.core.NotServedException
 import app.beefdroid.core.Track
+import app.beefdroid.core.UnreadableException
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -29,9 +30,10 @@ import java.util.concurrent.Executors
  * Pictures in folders are plain files, which beefweb reads on other threads. So they have a lane of their own.
  */
 object Thumbnails {
-    private class Request(val key: String, val file: File, val isFolder: Boolean, val fetch: (BeefwebClient) -> ByteArray?) {
+    private class Request(val key: String, val file: File, val isFolder: Boolean, val fetch: (BeefwebClient) -> Bitmap?) {
         val views = HashSet<ImageView>()
         var ahead = false
+        var attempts = 0
     }
 
     private class Wanted(val playlist: String, val track: Track)
@@ -71,6 +73,10 @@ object Thumbnails {
     private var foldersOff = false
     private var folderFailures = 0
     private val unserved = HashSet<String>()
+    private var foldersWork = false
+
+    /** Why the last picture of a folder couldn't be shown, for the settings. */
+    var folderProblem: String? = null; private set
 
     private var heldUntil = 0L
     private val resuming = Runnable { resume() }
@@ -95,6 +101,8 @@ object Thumbnails {
         disk.execute {
             for (folder in root.listFiles().orEmpty()) if (folder.name.startsWith(FOLDERS)) {
                 val files = folder.listFiles().orEmpty()
+                // Version 1.12 remembered folders without a picture
+                files.filter { it.length() == 0L }.forEach { it.delete() }
                 if (files.size > MAX_FOLDERS) files.sortedBy { it.lastModified() }.take(files.size / 2).forEach { it.delete() }
             }
         }
@@ -111,6 +119,7 @@ object Thumbnails {
         waiting.clear()
         running.clear()
         timings.clear()
+        foldersWork = false
         retryFolders()
     }
 
@@ -251,22 +260,40 @@ object Thumbnails {
 
     /** Same for the picture inside a folder. [root] is the music folder which contains it. */
     fun showFolder(view: ImageView, root: FsEntry, folder: FsEntry) {
-        val key = "folder\u0000${folder.path}"
+        val key = folderKey(folder)
         cancel(view)
         view.tag = key
         val cached = cache.get(key)
         if (cached != null) return display(view, cached)
         if (key in missing || key in unserved) return
-        val file = File(pictureFolderOf(Player.server?.url), nameOf(key))
-        request(key, file, true) { it.folderArtwork(root.path, folder.path) }.views += view
+        folderRequest(key, root, folder).views += view
         next()
     }
+
+    /** Loads the pictures of all [folders] in the list, not only of those on screen. Replaces the previous list. */
+    fun loadFolders(root: FsEntry, folders: List<FsEntry>) {
+        requests.values.forEach { if (it.isFolder) it.ahead = false }
+        if (!connectivity.isActiveNetworkMetered) for (folder in folders.take(MAX_AHEAD_FOLDERS)) {
+            val key = folderKey(folder)
+            if (cache.get(key) == null && key !in missing && key !in unserved) folderRequest(key, root, folder).ahead = true
+        }
+        dropUnwanted()
+        next()
+    }
+
+    private fun folderKey(folder: FsEntry) = "folder\u0000${folder.path}"
+
+    private fun folderRequest(key: String, root: FsEntry, folder: FsEntry) =
+        request(key, File(pictureFolderOf(Player.server?.url), nameOf(key)), true) { c ->
+            c.folderArtwork(root.path, folder.path) { Player.decode(it, size) }
+        }
 
     /** Tries again, in case the computer has been set up for folders now. */
     fun retryFolders() {
         foldersOff = false
         folderFailures = 0
         unserved.clear()
+        missing.removeAll { it.startsWith("folder\u0000") }
     }
 
     /** Call this when [view] gets used for something else. */
@@ -279,7 +306,7 @@ object Thumbnails {
 
     /** Loads the covers of [tracks], which will probably be shown next. Replaces the previous list. */
     fun loadAhead(playlist: String, tracks: List<Track>) {
-        waiting.forEach { it.ahead = false }
+        requests.values.forEach { if (!it.isFolder) it.ahead = false }
         for (track in tracks) {
             val key = keyOf(track)
             if (cache.get(key) == null && key !in missing) trackRequest(key, playlist, track).ahead = true
@@ -315,11 +342,11 @@ object Thumbnails {
                     timings += Timing(wait, download, bytes)
                     if (timings.size > 20) timings.removeFirst()
                 }
-            }
+            }?.let { Player.decode(it, size) }
         }
 
     /** Joins an unfinished request, or starts one by looking for a saved copy. */
-    private fun request(key: String, file: File, isFolder: Boolean, fetch: (BeefwebClient) -> ByteArray?): Request {
+    private fun request(key: String, file: File, isFolder: Boolean, fetch: (BeefwebClient) -> Bitmap?): Request {
         requests[key]?.let { return it }
         val request = Request(key, file, isFolder, fetch)
         requests[key] = request
@@ -364,14 +391,16 @@ object Thumbnails {
     }
 
     private fun next() {
-        while (running.count { it.isFolder } < PARALLEL_FOLDERS) start(waiting.lastOrNull { it.isFolder } ?: break)
+        while (running.count { it.isFolder } < PARALLEL_FOLDERS) start(
+            waiting.firstOrNull { it.isFolder && it.views.isNotEmpty() } ?: waiting.firstOrNull { it.isFolder } ?: break
+        )
         if (SystemClock.elapsedRealtime() < heldUntil) return
         while (true) {
             val busy = running.count { !it.isFolder }
             if (busy >= PARALLEL) return
             // The newest one is most likely still on screen. The others must not get in its way.
             start(waiting.lastOrNull { !it.isFolder && it.views.isNotEmpty() }
-                ?: waiting.firstOrNull { !it.isFolder }?.takeIf { busy == 0 }
+                ?: waiting.firstOrNull { !it.isFolder }?.takeIf { busy == 0 && running.isEmpty() }
                 ?: return)
         }
     }
@@ -382,15 +411,28 @@ object Thumbnails {
         download(request)
     }
 
+    /** For a hiccup of the network, or a drive which has to wake up. */
+    private fun retryLater(request: Request) {
+        Player.main.postDelayed({
+            if (requests[request.key] === request) {
+                waiting += request
+                dropUnwanted()
+                next()
+            }
+        }, RETRY_DELAY * request.attempts)
+    }
+
     /** Works out whether the computer is set up for this at all. */
     private fun folderResult(request: Request, served: Boolean) {
         if (served) {
+            foldersWork = true
             folderFailures = 0
             if (!Settings.foldersServed) Settings.foldersServed = true
             return
         }
         unserved += request.key
-        if (++folderFailures < MAX_FAILURES || foldersOff) return
+        // Once it has worked, a missing picture is just that
+        if (foldersWork || foldersOff || ++folderFailures < (if (Settings.foldersServed) 10 else MAX_FAILURES)) return
         foldersOff = true
         Settings.foldersServed = false
         for (r in waiting.filter { it.isFolder }) { waiting -= r; requests -= r.key }
@@ -398,26 +440,31 @@ object Thumbnails {
 
     private fun download(request: Request) {
         var notServed = false
-        val target = size
+        var unreadable = false
         val started = epoch
         Player.load({ c ->
-            val bytes = try { request.fetch(c) } catch (e: NotServedException) { notServed = true; throw e }
+            val bitmap = try { request.fetch(c) } catch (e: NotServedException) { notServed = true; throw e } catch (e: UnreadableException) { unreadable = true; throw e }
             if (!request.isFolder && epoch != started) throw IOException("The playlist changed")
-            val bitmap = bytes?.let { Player.decode(it, target) }
             // Saving is a bonus: a full disk shouldn't keep the cover from being shown
-            try { write(request.file, bitmap) } catch (e: Exception) { request.file.delete() }
+            // Looking into a folder is quick, so there is no need to remember that it has no picture
+            if (bitmap != null || !request.isFolder) try { write(request.file, bitmap) } catch (e: Exception) { request.file.delete() }
             bitmap
         }, { bitmap ->
             running -= request
             if (request.isFolder && bitmap != null) folderResult(request, true)
             if (requests[request.key] === request) finish(request, bitmap)
             next()
-        }, if (request.isFolder) folderNetwork else network) {
+        }, if (request.isFolder) folderNetwork else network) { message ->
             running -= request
+            if (request.isFolder) folderProblem = message
             if (notServed) folderResult(request, false)
+            if (unreadable) unserved += request.key
             if (requests[request.key] === request) {
-                requests -= request.key
-                settled(request, false)
+                if (request.isFolder && !notServed && !unreadable && ++request.attempts < MAX_ATTEMPTS) retryLater(request)
+                else {
+                    requests -= request.key
+                    settled(request, false)
+                }
             }
             next()
         }
@@ -446,6 +493,9 @@ object Thumbnails {
     private const val MAX_FOLDERS = 5000
     private const val PARALLEL = 2
     private const val PARALLEL_FOLDERS = 4
+    private const val MAX_AHEAD_FOLDERS = 300
+    private const val MAX_ATTEMPTS = 4
+    private const val RETRY_DELAY = 1_500L
     private const val MAX_FAILURES = 3
     private const val SYNC_DELAY = 3_000L
     private const val SYNC_PAUSE = 300L
