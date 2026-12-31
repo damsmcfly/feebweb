@@ -54,6 +54,10 @@ object Player {
     var queue: List<QueueItem> = emptyList(); private set
     var artwork: Bitmap? = null; private set
 
+    /** The queue without the track we added to get back to the playlist, which is always the last one. */
+    val visibleQueue: List<QueueItem>
+        get() = if (Settings.returnPoint?.matches(queue.lastOrNull()) == true) queue.dropLast(1) else queue
+
     /** Shows errors of commands; set by the visible activity. */
     var onError: ((String) -> Unit)? = null
 
@@ -323,8 +327,7 @@ object Player {
 
     fun enqueue(playlist: String, index: Int, done: () -> Unit) {
         val back = Settings.returnAfterQueue
-        // The queue screen marks the track to return to, which is only known now
-        run({ done(); notify(Change.QUEUE) }) { if (back) Settings.returnPoint = it.enqueueAndReturn(playlist, index, Settings.returnPoint) else it.enqueue(playlist, index) }
+        run(done) { if (back) it.enqueueAndReturn(playlist, index, Settings.returnPoint) { point -> Settings.returnPoint = point } else it.enqueue(playlist, index) }
     }
 
     fun clearQueue() = run { it.clearQueueAndReturn(Settings.returnPoint) }

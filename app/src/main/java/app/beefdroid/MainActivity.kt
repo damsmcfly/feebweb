@@ -108,7 +108,8 @@ class MainActivity : Activity(), Player.Listener {
         Player.addListener(this)
         Player.onError = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         Player.acquire(this)
-        playlistsScreen.outdated = true
+        // Otherwise the first event of the new connection does this
+        if (Player.connection == Player.Connection.ON) playlistsScreen.refreshSoon()
         showScreen()
         PlaybackService.startIfUseful(this)
     }
@@ -194,7 +195,7 @@ class MainActivity : Activity(), Player.Listener {
             if (shownServer == null && page !== serverScreen) openServers()
         }
         screen.update(change)
-        if (change == Player.Change.TRACKS && screen !== playlistsScreen) playlistsScreen.outdated = true
+        if (screen !== playlistsScreen && (change == Player.Change.PLAYLISTS || change == Player.Change.TRACKS)) playlistsScreen.update(change)
         when (change) {
             Player.Change.CONNECTION -> showStatus()
             Player.Change.PLAYER -> {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
+import android.os.SystemClock
 import android.util.LruCache
 import android.widget.ImageView
 import app.beefdroid.Player
@@ -60,6 +61,9 @@ object Thumbnails {
 
     /** Changes with the playlists, whose tracks may then have other numbers. */
     @Volatile private var epoch = 0
+
+    private var heldUntil = 0L
+    private val resuming = Runnable { resume() }
 
     private var sync: Sync? = null
     private var syncedSignature: Any? = null
@@ -161,7 +165,7 @@ object Thumbnails {
         sync = job
         Player.load({ c ->
             val wanted = LinkedHashMap<String, Wanted>()
-            for (id in playlists) for (track in c.allTracks(id)) {
+            for (id in playlists) for (track in c.allTracks(id, SYNC_CHUNK, SYNC_PAUSE)) {
                 if (epoch != started) throw IOException("The playlists changed")
                 wanted.getOrPut(keyOf(track)) { Wanted(id, track) }
             }
@@ -296,7 +300,21 @@ object Thumbnails {
         settled(request, true)
     }
 
+    /** Lets the player answer something more important first, until [resume] or for some seconds at most. */
+    fun holdOff() {
+        heldUntil = SystemClock.elapsedRealtime() + MAX_HOLD
+        Player.main.removeCallbacks(resuming)
+        Player.main.postDelayed(resuming, MAX_HOLD)
+    }
+
+    fun resume() {
+        heldUntil = 0
+        Player.main.removeCallbacks(resuming)
+        next()
+    }
+
     private fun next() {
+        if (SystemClock.elapsedRealtime() < heldUntil) return
         while (running.size < PARALLEL) {
             // The newest one is most likely still on screen. The others must not get in its way.
             val request = waiting.lastOrNull { it.views.isNotEmpty() }
@@ -357,5 +375,7 @@ object Thumbnails {
     private const val MAX_FAILURES = 3
     private const val SYNC_DELAY = 3_000L
     private const val SYNC_PAUSE = 300L
+    private const val SYNC_CHUNK = 500
+    private const val MAX_HOLD = 6_000L
     private const val MISSING_TIME = 3 * 24 * 3600 * 1000L
 }

@@ -41,6 +41,14 @@ class BeefwebClient(val server: Server) {
     fun stop() = post("api/player/stop")
     fun next() = post("api/player/next")
     fun previous() = post("api/player/previous")
+    /** Plays a track the user picked, which makes a return to the previous one pointless. */
+    fun playItem(playlist: String, index: Int, known: ReturnPoint?) {
+        playItem(playlist, index)
+        if (known == null) return
+        val queue = query(player = false, playlists = false, queue = true).queue.orEmpty()
+        if (queue.size == 1 && known.matches(queue[0])) removeFromQueue(0)
+    }
+
     fun playItem(playlist: String, index: Int) = post("api/player/play/${path(playlist)}/$index")
 
     fun seek(seconds: Double) = post("api/player", JSONObject().put("position", seconds))
@@ -112,12 +120,15 @@ class BeefwebClient(val server: Server) {
             .getJSONObject("playlistItems")
     )
 
-    fun allTracks(playlist: String): List<Track> {
+    /** Smaller chunks with a [pause] in milliseconds between them leave the player time for other things. */
+    fun allTracks(playlist: String, chunk: Int = 2000, pause: Long = 0): List<Track> {
         val tracks = ArrayList<Track>()
         do {
-            val page = tracks(playlist, tracks.size, 2000)
+            val page = tracks(playlist, tracks.size, chunk)
             tracks += page.tracks
-        } while (page.tracks.isNotEmpty() && tracks.size < page.totalCount)
+            val more = page.tracks.isNotEmpty() && tracks.size < page.totalCount
+            if (more && pause > 0) Thread.sleep(pause)
+        } while (more)
         return tracks
     }
 
@@ -184,13 +195,15 @@ class BeefwebClient(val server: Server) {
      * Adds a track to the queue, and makes the playlist go on afterwards where the queue interrupted it.
      * Players carry on from the last queued track instead, so the track to return to becomes the last one of
      * the queue. [known] is the result of the previous call; the new one is null if there is nowhere to return.
+     * [decided] gets it before the queue changes.
      */
-    fun enqueueAndReturn(playlist: String, index: Int, known: ReturnPoint?): ReturnPoint? {
+    fun enqueueAndReturn(playlist: String, index: Int, known: ReturnPoint?, decided: (ReturnPoint?) -> Unit = {}): ReturnPoint? {
         val now = query(player = true, playlists = true, queue = true)
         val queue = now.queue.orEmpty()
         val old = known?.takeIf { it.matches(queue.lastOrNull()) }
         val real = (if (old == null) queue else queue.dropLast(1)) + QueueItem(playlist, index, emptyList())
         val point = returnPoint(now, old, real)
+        decided(point)
         if (old != null) removeFromQueue(queue.lastIndex)
         enqueue(playlist, index)
         if (point != null) enqueue(point.playlistId, point.index)

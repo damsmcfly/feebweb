@@ -28,16 +28,19 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     private var chosenId: String? = null
     private var shownId: String? = null
 
-    // Tracks load in pages while scrolling. Pages of a changed playlist stay visible until replaced.
-    private var total = 0
-    private val pages = HashMap<Int, List<Track>>()
+    /** Tracks load in pages while scrolling. Pages of a changed playlist stay visible until replaced. */
+    private class Tracks(var total: Int) { val pages = HashMap<Int, List<Track>>() }
+
+    private var tracks = Tracks(0)
+    private val pages get() = tracks.pages
     private val stale = HashSet<Int>()
     private val loading = HashSet<Int>()
     private var generation = 0
     private var error: String? = null
 
-    /** Tracks may have changed while this screen was hidden. */
-    var outdated = false
+    /** Track to scroll to as soon as it is loaded. */
+    private var jumpTo: Int? = null
+    private val refreshing = Runnable { refresh() }
 
     // Searching needs the whole playlist
     private var all: List<Track>? = null
@@ -97,14 +100,14 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
 
     override fun show() {
         showPlaylist()
-        if (outdated) refresh()
         adapter.notifyDataSetChanged()
     }
 
+    /** Also called while another tab is open, so that this one is ready when it is needed. */
     override fun update(change: Player.Change) {
         when (change) {
             Player.Change.PLAYLISTS -> showPlaylist()
-            Player.Change.TRACKS -> refresh()
+            Player.Change.TRACKS -> refreshSoon()
             Player.Change.PLAYER -> adapter.notifyDataSetChanged()
             else -> {}
         }
@@ -113,8 +116,10 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     override fun reset() {
         chosenId = null
         shownId = null
-        pages.clear()
-        total = 0
+        Player.main.removeCallbacks(refreshing)
+        known.clear()
+        tracks = Tracks(0)
+        jumpTo = null
         generation++
         closeSearch()
         adapter.notifyDataSetChanged()
@@ -134,26 +139,33 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         count.text = if (p == null) "" else activity.resources.getQuantityString(R.plurals.tracks, p.itemCount, p.itemCount)
         if (p?.id != shownId) {
             shownId = p?.id
-            pages.clear()
-            total = p?.itemCount ?: 0
-            refresh()
+            // Shows what we already know about this playlist, while loading it again
+            tracks = if (p == null) Tracks(0) else known.getOrPut(p.id) { Tracks(p.itemCount) }
+            adapter.notifyDataSetChanged()
             list.setSelection(0)
-        } else if (p != null && p.itemCount != total) {
             refresh()
+        } else if (p != null && p.itemCount != tracks.total) {
+            refreshSoon()
         }
         showEmptyText()
     }
 
+    /** Changes come in groups, and one refresh is enough for all of them. */
+    fun refreshSoon() {
+        Player.main.removeCallbacks(refreshing)
+        Player.main.post(refreshing)
+    }
+
     private fun refresh() {
+        Player.main.removeCallbacks(refreshing)
         generation++
-        outdated = false
         stale.clear()
         stale += pages.keys
         loading.clear()
         loadingAll = false
         all = null
         error = null
-        if (shownId != null) loadPage(list.firstVisiblePosition.takeIf { results == null }?.div(PAGE) ?: 0)
+        if (shownId != null) loadPage((jumpTo ?: list.firstVisiblePosition.takeIf { results == null } ?: 0) / PAGE)
         if (searchBar.visibility == View.VISIBLE) loadAll()
         adapter.notifyDataSetChanged()
     }
@@ -169,6 +181,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             error != null -> error!!
             results != null -> activity.getString(if (all == null) R.string.loading else R.string.no_results)
             shownId == null -> ""
+            pages.isEmpty() && tracks.total > 0 -> activity.getString(R.string.loading)
             else -> activity.getString(R.string.empty_playlist)
         }
         empty.show(message)
@@ -178,18 +191,22 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         val id = shownId ?: return
         if (!loading.add(page)) return
         val g = generation
+        // The player does one thing at a time, and the tracks matter more than their covers
+        Thumbnails.holdOff()
         Player.load({ it.tracks(id, page * PAGE, PAGE) }, { result ->
             if (g == generation) {
                 loading -= page
+                if (loading.isEmpty()) Thumbnails.resume()
                 stale -= page
                 pages[page] = result.tracks
-                if (total != result.totalCount) {
-                    total = result.totalCount
-                    pages.keys.removeAll { it * PAGE >= total }
+                if (tracks.total != result.totalCount) {
+                    tracks.total = result.totalCount
+                    pages.keys.removeAll { it * PAGE >= tracks.total }
                 }
                 error = null
                 showEmptyText()
                 adapter.notifyDataSetChanged()
+                jump()
                 list.post { loadArtworkAhead() }
             }
         }) { message ->
@@ -236,7 +253,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
 
     private fun play(track: Track) {
         val id = shownId ?: return
-        Player.run { it.playItem(id, track.index) }
+        Player.run { it.playItem(id, track.index, Settings.returnPoint) }
     }
 
     private fun showTrackMenu(track: Track) {
@@ -265,9 +282,17 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         val item = Player.state?.item ?: return
         if (item.index < 0 || Player.playlists.none { it.id == item.playlistId }) return
         closeSearch()
+        jumpTo = item.index
         chosenId = item.playlistId
         showPlaylist()
-        list.post { list.setSelectionFromTop(item.index, list.height / 3) }
+        if (item.index / PAGE in pages) jump() else loadPage(item.index / PAGE)
+    }
+
+    private fun jump() {
+        val index = jumpTo ?: return
+        if (index / PAGE !in pages) return
+        jumpTo = null
+        list.post { list.setSelectionFromTop(index, list.height / 3) }
     }
 
     private fun showPlaylistMenu() {
@@ -301,7 +326,8 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     private inner class TrackAdapter : BaseAdapter() {
-        override fun getCount() = results?.size ?: total
+        // Rows without any text would only be confusing, so nothing is shown before the first page is there
+        override fun getCount() = results?.size ?: if (pages.isEmpty()) 0 else tracks.total
         override fun getItemId(position: Int) = position.toLong()
 
         override fun getItem(position: Int): Track? {
@@ -335,6 +361,9 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
 
     private companion object {
         const val PAGE = 100
+
+        /** The tracks of all playlists seen so far. Survives turning the phone. */
+        val known = HashMap<String, Tracks>()
         const val AHEAD = 40
     }
 }
