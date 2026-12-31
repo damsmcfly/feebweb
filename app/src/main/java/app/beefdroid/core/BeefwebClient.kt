@@ -364,6 +364,27 @@ class BeefwebClient(val server: Server) {
     fun setOutput(device: OutputDevice) =
         post("api/outputs/active", JSONObject().put("typeId", device.typeId).put("deviceId", device.id))
 
+    // --- Media library (only in the extended version of beefweb) ---
+
+    fun libraryInfo(): LibraryInfo = ParseLibrary.info(getJson("api/library"))
+
+    fun libraryGroups(kind: LibraryKind, filter: LibraryFilter, offset: Int, count: Int): LibraryPage<LibraryGroup> =
+        ParseLibrary.groups(getJson("api/library/${kind.path}", filter.parameters() + page(offset, count)))
+
+    fun libraryTracks(filter: LibraryFilter, offset: Int, count: Int): LibraryPage<LibraryTrack> =
+        ParseLibrary.tracks(getJson("api/library/tracks", filter.parameters() + page(offset, count)))
+
+    private fun page(offset: Int, count: Int) = listOf("offset" to offset.toString(), "count" to count.toString())
+
+    fun libraryArtwork(ref: LibraryRef): ByteArray? =
+        image("api/library/artwork?path=${encode(ref.path)}&subsong=${ref.subsong}")
+
+    fun addFromLibrary(playlist: String, filter: LibraryFilter, replace: Boolean, play: Boolean) {
+        val body = JSONObject().put("plref", playlist).put("replace", replace).put("play", play)
+        for ((name, value) in filter.parameters()) if (name == "subsong") body.put(name, value.toInt()) else body.put(name, value)
+        post("api/library/add", body)
+    }
+
     // --- Live events ---
 
     /**

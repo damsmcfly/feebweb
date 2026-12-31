@@ -17,7 +17,19 @@
     <string name="info_publisher">Publisher</string>
     <string name="info_specs">Specs</string>
     <string name="queue">Queue</string>
-    <string name="files">Files</string>
+    <string name="media">Media</string>
+    <string name="albums">Albums</string>
+    <string name="artists">Artists</string>
+    <string name="genres">Genres</string>
+    <string name="composers">Composers</string>
+    <string name="folders">Folders</string>
+    <string name="tracks">Tracks</string>
+    <string name="show_tracks">Show all tracks</string>
+    <string name="nothing_here">Nothing here</string>
+    <string name="search_library">Search titles, artists and albums in the whole library.</string>
+    <string name="library_missing">This view needs the extended version of Beefweb on your computer. Folders also works with the official one.</string>
+    <string name="library_disabled">foobar2000’s media library is empty. Add your music folders in its preferences, under Media Library.</string>
+    <string name="library_starting">foobar2000 is still loading its media library…</string>
     <string name="nothing_playing">Nothing playing</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
@@ -56,7 +68,7 @@
     <string name="show_playing">Show playing track</string>
     <string name="loading">Loading…</string>
     <string name="no_results">No matching tracks</string>
-    <string name="empty_playlist">This playlist is empty. Add music from the Files tab.</string>
+    <string name="empty_playlist">This playlist is empty. Add music from the Media tab.</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="added_to_queue">Added to queue</string>
     <string name="remove_from_playlist">Remove from playlist</string>
@@ -132,7 +144,7 @@
     <string name="album_artwork">Album artwork</string>
     <string name="show_artwork">Show album artwork</string>
     <string name="show_artwork_help">Show covers in playlists and folders. Small copies are saved on this phone over Wi‑Fi, and deleted when an album is no longer in any playlist.</string>
-    <string name="folder_covers">Covers in Files</string>
+    <string name="folder_covers">Covers in Folders</string>
     <string name="folder_covers_on">Set up. The covers of a folder load when you open it, from its pictures or the tags of its songs.</string>
     <string name="folder_covers_off">Needs a one-time setup on your computer. Tap for instructions.</string>
     <string name="check_cover">Check cover</string>
@@ -151,5 +163,9 @@
     <plurals name="tracks">
         <item quantity="one">%d track</item>
         <item quantity="other">%d tracks</item>
+    </plurals>
+    <plurals name="albums">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
     </plurals>
 </resources>

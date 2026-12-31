@@ -172,7 +172,7 @@ data class Outputs(val devices: List<OutputDevice>, val activeIndex: Int)
 data class Update(val player: PlayerState?, val playlists: List<Playlist>?, val queue: List<QueueItem>?)
 
 /** Dates come as "2021", "2021-05-07" or "07/05/2021". */
-private fun yearOf(date: String) = Regex("\\d{4}").find(date)?.value.orEmpty()
+internal fun yearOf(date: String) = Regex("\\d{4}").find(date)?.value.orEmpty()
 
 /** foobar2000 formats missing fields as "?". */
 private fun List<String>.column(i: Int) = getOrElse(i) { "" }.trim().let { if (it == "?") "" else it }

@@ -11,6 +11,10 @@ Android 8.0 or later. Beefweb 0.9 or later is recommended: older versions have n
 2. In its settings, allow remote connections and add your music folders (needed for the Files tab).
 3. If the phone can't connect, allow port 8880 through the computer's firewall.
 
+The Albums, Artists, Genres, Composers and Search views of the Media tab need a version of Beefweb with media
+library support: [damsmcfly/beefweb](https://github.com/damsmcfly/beefweb/tree/library). Everything else works
+with the official one too.
+
 ## Building the APK
 
 **With GitHub:** put this folder in a repository. The "Build APK" workflow runs on every push; download

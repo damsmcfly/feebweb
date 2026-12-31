@@ -335,6 +335,31 @@ class CoreTest {
         assertEquals(4, result())
     }
 
+    @Test fun library() {
+        reply("GET /api/library", """{"library":{"isAvailable":true,"isReady":false,"revision":1798727473461002}}""")
+        assertEquals(LibraryInfo(true, false, 1798727473461002), client().libraryInfo())
+        reply("GET /api/library/albums", """{"groups":{"offset":0,"totalCount":6364,"items":[{"name":"Zen Arcade","artist":"Hüsker Dü","date":"1984-07-01",
+            "trackCount":23,"duration":4212.5,"firstTrack":{"path":"file://\\\\NAS\\a & b.flac","subsong":2}}]}}""")
+        val page = client().libraryGroups(LibraryKind.ALBUMS, LibraryFilter(artist = "Hüsker Dü", genre = ""), 0, 1000)
+        assertEquals("GET /api/library/albums?artist=Hüsker Dü&genre=&offset=0&count=1000", requests.last())
+        assertEquals(6364, page.totalCount)
+        val album = page.items.single()
+        assertEquals("1984", album.year)
+        assertEquals(LibraryRef("file://\\\\NAS\\a & b.flac", 2), album.firstTrack)
+        reply("GET /api/library/tracks", """{"tracks":{"offset":0,"totalCount":1,"items":[{"path":"p","subsong":0,"title":"T","artist":"A","albumArtist":"AA","album":"B","discNumber":1,"trackNumber":2,"duration":3.5}]}}""")
+        assertEquals(LibraryTrack(LibraryRef("p", 0), "T", "A", "AA", "B", 1, 2, 3.5), client().libraryTracks(LibraryFilter(query = "t"), 0, 5).items.single())
+        replies["GET /api/library/artwork"] = Reply(200, "image/jpeg", byteArrayOf(1))
+        assertArrayEquals(byteArrayOf(1), client().libraryArtwork(album.firstTrack))
+        assertTrue(requests.last().endsWith("a & b.flac&subsong=2"))
+        reply("POST /api/library/add", "", 200)
+        client().addFromLibrary("p1", LibraryFilter(ref = album.firstTrack), replace = true, play = false)
+        val body = org.json.JSONObject(requests.last().substringAfter("add "))
+        assertEquals(album.firstTrack.path, body.getString("path"))
+        assertEquals(2, body.get("subsong"))
+        assertEquals(false, body.has("artist"))
+        assertEquals(true, body.get("replace"))
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

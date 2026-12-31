@@ -5,18 +5,20 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.Menu
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import app.beefdroid.core.Playback
 import app.beefdroid.core.Playlist
 import app.beefdroid.ui.FILL
-import app.beefdroid.ui.FilesScreen
+import app.beefdroid.ui.MediaScreen
 import app.beefdroid.ui.PlayingScreen
 import app.beefdroid.ui.PlaylistsScreen
 import app.beefdroid.ui.QueueScreen
@@ -47,6 +49,7 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var tabs: List<Tab>
     private lateinit var playingScreen: PlayingScreen
     private lateinit var playlistsScreen: PlaylistsScreen
+    private lateinit var mediaScreen: MediaScreen
     private lateinit var serverScreen: ServerScreen
     private lateinit var settingsScreen: SettingsScreen
     private lateinit var content: FrameLayout
@@ -75,13 +78,14 @@ class MainActivity : Activity(), Player.Listener {
         theme.applyStyle(Settings.accent.style, true)
         playingScreen = PlayingScreen(this)
         playlistsScreen = PlaylistsScreen(this)
+        mediaScreen = MediaScreen(this)
         serverScreen = ServerScreen(this)
         settingsScreen = SettingsScreen(this)
         tabs = listOf(
             Tab(R.drawable.ic_note, R.string.playing, playingScreen),
             Tab(R.drawable.ic_list, R.string.playlists, playlistsScreen),
             Tab(R.drawable.ic_queue, R.string.queue, QueueScreen(this)),
-            Tab(R.drawable.ic_folder, R.string.files, FilesScreen(this))
+            Tab(R.drawable.ic_library, R.string.media, mediaScreen)
         )
         selected = (savedInstanceState?.getInt("tab") ?: if (Settings.resumeTab) Settings.lastTab else Settings.startTab)
             .coerceIn(tabs.indices)
@@ -235,6 +239,21 @@ class MainActivity : Activity(), Player.Listener {
 
     // --- Layout ---
 
+    private fun chooseMedia(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        for (view in MediaScreen.View.values()) {
+            val item = menu.menu.add(Menu.NONE, view.ordinal, Menu.NONE, view.title)
+            item.icon = getDrawable(view.icon)?.mutate()?.apply { setTint(color(R.color.text_dim)) }
+        }
+        if (Build.VERSION.SDK_INT >= 29) menu.setForceShowIcon(true)
+        menu.setOnMenuItemClickListener {
+            mediaScreen.open(MediaScreen.View.values()[it.itemId])
+            select(tabs.indexOfFirst { tab -> tab.screen === mediaScreen })
+            true
+        }
+        menu.show()
+    }
+
     private fun select(index: Int) {
         selected = index
         Settings.lastTab = index
@@ -292,7 +311,13 @@ class MainActivity : Activity(), Player.Listener {
                     gravity = Gravity.CENTER
                     put(tab.image, 24, 24)
                     put(tab.text, FILL)
-                    setOnClickListener { select(i) }
+                    if (tab.screen === mediaScreen) {
+                        setOnClickListener { chooseMedia(this) }
+                        // Back to where we left it
+                        setOnLongClickListener { select(i); true }
+                    } else {
+                        setOnClickListener { select(i) }
+                    }
                 }, if (side) FILL else 0, if (side) 0 else 60, 1f)
             }
         }

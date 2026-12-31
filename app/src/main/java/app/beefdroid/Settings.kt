@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import app.beefdroid.core.ReturnPoint
+import app.beefdroid.ui.MediaScreen
 
 /** How the app looks and behaves. The computers to connect to are kept by [Player]. */
 object Settings {
@@ -49,6 +50,11 @@ object Settings {
     var lastTab: Int
         get() = prefs.getInt("last_tab", 0)
         set(value) = prefs.edit().putInt("last_tab", value).apply()
+
+    /** What the media tab shows. */
+    var mediaView: MediaScreen.View
+        get() = MediaScreen.View.values().find { it.name == prefs.getString("media_view", null) } ?: MediaScreen.View.FOLDERS
+        set(value) = prefs.edit().putString("media_view", value.name).apply()
 
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", false)

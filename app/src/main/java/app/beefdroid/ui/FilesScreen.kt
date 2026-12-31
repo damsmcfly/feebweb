@@ -70,6 +70,10 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         display()
     }
 
+    fun toTop() {
+        while (levels.size > 1) levels.removeAt(levels.lastIndex)
+    }
+
     override fun back(): Boolean {
         if (levels.size == 1) return false
         levels.removeAt(levels.lastIndex)
@@ -86,7 +90,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
 
     private fun display() {
         up.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
-        title.text = level.entry?.name ?: activity.getString(R.string.files)
+        title.text = level.entry?.name ?: activity.getString(R.string.folders)
         if (level.entries == null) load(level) else loadCovers()
         adapter.notifyDataSetChanged()
         list.setSelectionFromTop(level.position, level.offset)
