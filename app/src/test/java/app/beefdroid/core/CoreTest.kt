@@ -418,6 +418,25 @@ class CoreTest {
         assertEquals(2, Colors.nearest(Colors.of(0, 90, 255), fixed))
     }
 
+    @Test fun palettes() {
+        val tinted = listOf(true, false).flatMap { night -> (0..255 step 51).flatMap { listOf(Colors.of(255, it, 0), Colors.of(0, 255, it), Colors.of(it, 0, 255), Colors.of(it, it, it)) }.map { Palette.tinted(night, it) } }
+        for (p in Palette.all + tinted) {
+            val name = "${p.name} ${p.night} ${Colors.format(p.background)}"
+            assertTrue(name, Colors.contrast(p.text, p.surface) >= 6)
+            assertTrue(name, Colors.contrast(p.dim, p.background) >= 4.5)
+            assertTrue(name, Colors.contrast(p.dim, p.surface) >= 4)
+            assertTrue(name, p.accents.isEmpty() || p.accents.size >= 6)
+        }
+        assertEquals(Palette.all.size, Palette.all.map { it.id to it.night }.toSet().size)
+        assertEquals("Warm", Palette.find("gone", false).name)
+        val monokai = Palette.find("monokai_pro", true)
+        assertEquals(Colors.parse("FF6188"), monokai.accent(Tone.RED))
+        assertEquals(Colors.parse("78DCE8"), monokai.accent(Tone.TEAL))
+        assertEquals(Colors.parse("FF6188"), monokai.accent(Tone.PINK))
+        assertEquals(Colors.parse("8EC07C"), Palette.find("gruvbox_medium", true).accent(Tone.TEAL))
+        assertNull(Palette.find("warm", true).accent(Tone.RED))
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

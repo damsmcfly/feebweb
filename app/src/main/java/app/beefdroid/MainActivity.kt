@@ -33,6 +33,7 @@ import app.beefdroid.ui.Screen
 import app.beefdroid.ui.ServerScreen
 import app.beefdroid.ui.SettingsScreen
 import app.beefdroid.ui.WRAP
+import app.beefdroid.ui.applyLook
 import app.beefdroid.ui.badge
 import app.beefdroid.ui.color
 import app.beefdroid.ui.column
@@ -92,7 +93,7 @@ class MainActivity : Activity(), Player.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        theme.applyStyle(Settings.accentStyle(this), true)
+        applyLook()
         playingScreen = PlayingScreen(this)
         playlistsScreen = PlaylistsScreen(this)
         mediaScreen = MediaScreen(this)

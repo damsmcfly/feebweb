@@ -32,7 +32,6 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import app.beefdroid.R
-import app.beefdroid.Settings
 import app.beefdroid.core.Colors
 
 const val FILL = ViewGroup.LayoutParams.MATCH_PARENT
@@ -47,7 +46,12 @@ fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density + 0.
 
 /** A color of the app; the accent depends on the settings. */
 fun Context.color(resource: Int): Int = when (resource) {
-    R.color.accent -> customAccent() ?: run {
+    R.color.background -> palette.background
+    R.color.surface -> palette.surface
+    R.color.text -> palette.text
+    R.color.text_dim -> palette.dim
+    R.color.text_faint -> palette.faint
+    R.color.accent -> ownAccent() ?: run {
         val value = TypedValue()
         theme.resolveAttribute(android.R.attr.colorAccent, value, true)
         if (value.resourceId != 0) getColor(value.resourceId) else value.data
@@ -55,10 +59,6 @@ fun Context.color(resource: Int): Int = when (resource) {
     R.color.on_accent -> contrasting(color(R.color.accent))
     else -> getColor(resource)
 }
-
-/** The user's own accent color, if that is chosen. */
-private fun Context.customAccent(): Int? =
-    if (Settings.accent == Settings.Accent.CUSTOM) Settings.customAccent?.let { Colors.readable(it, getColor(R.color.background)) } else null
 
 /** White or nearly black, whichever is readable on [background]. */
 fun contrasting(background: Int): Int = if (Color.luminance(background) < 0.183f) Color.WHITE else 0xFF1C1210.toInt()
@@ -148,7 +148,7 @@ fun Context.slider(description: Int, steps: Int) = SeekBar(this).apply {
     max = steps
     contentDescription = getString(description)
     minimumHeight = dp(40)
-    context.customAccent()?.let { tint(it) }
+    context.ownAccent()?.let { tint(it) }
 }
 
 fun SeekBar.tint(color: Int) {
@@ -159,7 +159,7 @@ fun SeekBar.tint(color: Int) {
 
 /** Android colors these by the theme, which can't be done with the user's own color. */
 fun CompoundButton.tintIfCustom() {
-    val accent = context.customAccent() ?: return
+    val accent = context.ownAccent() ?: return
     val checked = android.R.attr.state_checked
     if (this is Switch) {
         thumbTintList = states(checked, accent, context.color(R.color.text_dim))
@@ -271,16 +271,11 @@ class EmptyView(context: Context) : LinearLayout(context) {
 
 private val Activity.usable get() = !isFinishing && !isDestroyed
 
-private fun AlertDialog.tintIfCustom() {
-    val accent = context.customAccent() ?: return
-    for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) getButton(which)?.setTextColor(accent)
-}
-
 fun Activity.menu(title: String, vararg items: Pair<Int, () -> Unit>) {
     if (!usable) return
     AlertDialog.Builder(this).setTitle(title)
         .setItems(items.map { getString(it.first) }.toTypedArray<CharSequence>()) { _, i -> items[i].second() }
-        .show().tintIfCustom()
+        .show().applyLook()
 }
 
 fun Activity.choose(title: String, names: List<String>, selected: Int, chosen: (Int) -> Unit) {
@@ -288,7 +283,7 @@ fun Activity.choose(title: String, names: List<String>, selected: Int, chosen: (
     AlertDialog.Builder(this).setTitle(title)
         .setSingleChoiceItems(names.toTypedArray<CharSequence>(), selected) { d, i -> d.dismiss(); chosen(i) }
         .setNegativeButton(R.string.cancel, null)
-        .show().tintIfCustom()
+        .show().applyLook()
 }
 
 fun Activity.share(text: String) =
@@ -299,7 +294,7 @@ fun Activity.explain(title: Int, message: String, action: Int, chosen: () -> Uni
     AlertDialog.Builder(this).setTitle(title).setMessage(message)
         .setPositiveButton(action) { _, _ -> chosen() }
         .setNegativeButton(R.string.close, null)
-        .show().tintIfCustom()
+        .show().applyLook()
 }
 
 fun Activity.confirm(message: String, action: Int, confirmed: () -> Unit) {
@@ -307,12 +302,13 @@ fun Activity.confirm(message: String, action: Int, confirmed: () -> Unit) {
     AlertDialog.Builder(this).setMessage(message)
         .setPositiveButton(action) { _, _ -> confirmed() }
         .setNegativeButton(R.string.cancel, null)
-        .show().tintIfCustom()
+        .show().applyLook()
 }
 
 fun Activity.ask(title: Int, initial: String, hint: Int, allowEmpty: Boolean = false, done: (String) -> Unit) {
     if (!usable) return
     val field = input(hint, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+    field.background = rounded(R.color.background, 12)
     field.setText(initial)
     field.setSelection(initial.length)
     val frame = FrameLayout(this)
@@ -324,7 +320,7 @@ fun Activity.ask(title: Int, initial: String, hint: Int, allowEmpty: Boolean = f
             if (text.isNotEmpty() || allowEmpty) done(text)
         }
         .setNegativeButton(R.string.cancel, null)
-        .show().tintIfCustom()
+        .show().applyLook()
 }
 
 /** Sliders for red, green and blue, and a field for the code of the color. */
@@ -334,6 +330,7 @@ fun Activity.pickColor(title: Int, initial: Int, done: (Int) -> Unit) {
     var updating = false
     val sample = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
     val code = input(R.string.color_code, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+    code.background = rounded(R.color.background, 12)
     val sliders = listOf(R.string.red to 0xFFE53935, R.string.green to 0xFF43A047, R.string.blue to 0xFF1E88E5)
         .map { (name, tint) -> slider(name, 255).apply { tint(tint.toInt()) } }
     val values = sliders.map { label(13f, R.color.text_dim).apply { gravity = Gravity.END; fontFeatureSettings = "tnum" } }
@@ -380,5 +377,5 @@ fun Activity.pickColor(title: Int, initial: Int, done: (Int) -> Unit) {
     AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(content) })
         .setPositiveButton(R.string.ok) { _, _ -> done(color) }
         .setNegativeButton(R.string.cancel, null)
-        .show().tintIfCustom()
+        .show().applyLook()
 }

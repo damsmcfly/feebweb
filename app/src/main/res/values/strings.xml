@@ -145,7 +145,10 @@
     <string name="playback_help">What happens with the queue</string>
     <string name="album_artwork_help">Covers in lists, corners, padding</string>
     <string name="appearance">Appearance</string>
-    <string name="appearance_help">Light or dark, accent color</string>
+    <string name="appearance_help">Light or dark, color themes, accent color</string>
+    <string name="colors">Color themes</string>
+    <string name="dark_colors">In dark mode</string>
+    <string name="light_colors">In light mode</string>
     <string name="theme">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_system_help">Light or dark, as set in Android.</string>

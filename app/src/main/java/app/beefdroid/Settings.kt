@@ -6,7 +6,9 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
 import app.beefdroid.core.Colors
+import app.beefdroid.core.Palette
 import app.beefdroid.core.ReturnPoint
+import app.beefdroid.core.Tone
 import app.beefdroid.ui.MARGIN
 import app.beefdroid.ui.MediaScreen
 
@@ -24,6 +26,9 @@ object Settings {
         PINK(R.style.Accent_Pink, R.color.accent_pink, R.string.pink),
         WALLPAPER(R.style.Accent_Wallpaper, R.color.accent_wallpaper, R.string.wallpaper),
         CUSTOM(0, 0, R.string.custom);
+
+        /** Its name in the palettes; null for the wallpaper's and the user's own color. */
+        val tone get() = Tone.values().find { it.name == name }
 
         companion object {
             /** Android only shares the wallpaper's colors since version 12. */
@@ -83,11 +88,14 @@ object Settings {
         get() = if (prefs.contains("custom_accent")) prefs.getInt("custom_accent", 0) else null
         set(value) = prefs.edit().putInt("custom_accent", value ?: 0).apply()
 
-    fun accentStyle(context: Context): Int {
-        val custom = customAccent
-        return if (accent == Accent.CUSTOM && custom != null) Accent.similar(context, custom).style
-            else accent.style.takeIf { it != 0 } ?: Accent.RED.style
-    }
+    /** The colors for dark and for light mode, by the id of a [Palette]. */
+    var darkPalette: String
+        get() = prefs.getString("dark_palette", null) ?: Palette.DEFAULT
+        set(value) = prefs.edit().putString("dark_palette", value).apply()
+
+    var lightPalette: String
+        get() = prefs.getString("light_palette", null) ?: Palette.DEFAULT
+        set(value) = prefs.edit().putString("light_palette", value).apply()
 
     /** Space around the artwork on the Playing tab, in dp. */
     var artworkPadding: Int

@@ -19,6 +19,7 @@ import app.beefdroid.R
 import app.beefdroid.Settings
 import app.beefdroid.core.FolderSetup
 import app.beefdroid.core.Outputs
+import app.beefdroid.core.Palette
 
 class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val server = RowView(activity)
@@ -28,6 +29,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val artwork = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 3 }
     private val folders = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 12 }
     private val startTab = RowView(activity, hasIcon = false)
+    private val darkColors = RowView(activity, hasIcon = false)
+    private val lightColors = RowView(activity, hasIcon = false)
 
     /** Bring the switches and radio buttons in line with the settings. */
     private val refreshers = ArrayList<() -> Unit>()
@@ -142,6 +145,13 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                         if (Build.VERSION.SDK_INT >= 31) Settings.applyBrightness(c) else c.recreate()
                     }
                 }
+                heading(R.string.colors)
+                for ((row, night) in listOf(darkColors to true, lightColors to false)) {
+                    row.background = c.rowBackground()
+                    row.put(c.icon(R.drawable.ic_expand, R.color.text_dim), 32, 32)
+                    row.setOnClickListener { chooseColors(night) }
+                    put(row, FILL)
+                }
                 heading(R.string.accent)
                 accents(this)
             }
@@ -175,8 +185,20 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         refreshers.forEach { it() }
         showFolders()
         startTab.bind(activity.getString(R.string.start_tab), activity.tabNames[Settings.startTab.coerceIn(activity.tabNames.indices)])
+        showColors()
         startTab.isEnabled = !Settings.resumeTab
         startTab.alpha = if (Settings.resumeTab) 0.4f else 1f
+    }
+
+    private fun showColors() {
+        fun name(id: String, night: Boolean) = if (id == Palette.TINTED) activity.getString(R.string.accent) else Palette.find(id, night).name
+        darkColors.bind(activity.getString(R.string.dark_colors), name(Settings.darkPalette, true))
+        lightColors.bind(activity.getString(R.string.light_colors), name(Settings.lightPalette, false))
+    }
+
+    private fun chooseColors(night: Boolean) = activity.choosePalette(if (night) R.string.dark_colors else R.string.light_colors, night) {
+        if (night) Settings.darkPalette = it.id else Settings.lightPalette = it.id
+        if (night == activity.isNight) activity.recreate() else showColors()
     }
 
     private fun showFolders() {
@@ -209,13 +231,13 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private fun accents(parent: LinearLayout) {
         val c = activity
         // A grid of five columns lines up on narrow screens as well
-        for (line in Settings.Accent.available.chunked(COLUMNS)) parent.put(c.row {
+        for (line in Settings.Accent.available.filter(c::offers).chunked(COLUMNS)) parent.put(c.row {
             for (accent in line) put(c.column {
                 gravity = Gravity.CENTER
-                val selected = accent == Settings.accent
+                val selected = c.isChosen(accent)
                 val custom = accent == Settings.Accent.CUSTOM
                 val color = when {
-                    !custom -> c.getColor(accent.color)
+                    !custom -> c.colorOf(accent)
                     else -> Settings.customAccent ?: c.color(R.color.text_faint)
                 }
                 val dot = c.icon(if (selected || !custom) R.drawable.ic_check else R.drawable.ic_palette).apply {

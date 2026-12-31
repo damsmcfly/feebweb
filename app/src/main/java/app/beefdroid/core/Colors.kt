@@ -43,6 +43,18 @@ object Colors {
     /** Red, green and blue, from 0 to 255. */
     fun parts(color: Int) = listOf(color shr 16 and 255, color shr 8 and 255, color and 255)
 
+    /** The hue of [color] with another saturation and lightness, from 0 to 1. Greys stay grey. */
+    fun shade(color: Int, saturation: Double, lightness: Double): Int {
+        val range = parts(color).let { it.max() - it.min() }
+        val s = if (range < 20) 0.0 else saturation
+        val a = s * min(lightness, 1 - lightness)
+        fun part(n: Int): Int {
+            val k = (n + hue(color) / 30) % 12
+            return ((lightness - a * maxOf(-1.0, minOf(k - 3, 9 - k, 1.0))) * 255).roundToInt()
+        }
+        return of(part(0), part(8), part(4))
+    }
+
     private fun mix(a: Int, b: Int, share: Double): Int {
         val (red, green, blue) = parts(a).zip(parts(b)) { x, y -> (x + (y - x) * share).roundToInt() }
         return of(red, green, blue)
