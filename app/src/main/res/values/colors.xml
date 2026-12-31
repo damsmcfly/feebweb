@@ -7,6 +7,9 @@
     <color name="text_faint">#C4B3AA</color>
     <color name="accent">@color/accent_red</color>
     <color name="on_accent">#FFFFFF</color>
+    <color name="light_on">#2E9E44</color>
+    <color name="light_wait">#C98A00</color>
+    <color name="light_off">#C62828</color>
     <color name="ripple">#22000000</color>
     <color name="launcher">#B0392B</color>
     <color name="accent_red">#B0392B</color>

@@ -17,7 +17,10 @@ class Breadcrumb(private val activity: MainActivity, private val chosen: (Int) -
         isHorizontalScrollBarEnabled = false
         isHorizontalFadingEdgeEnabled = true
         setFadingEdgeLength(activity.dp(24))
-        steps.setPadding(activity.dp(MARGIN - 8), 0, activity.dp(MARGIN - 8), 0)
+        clipToPadding = false
+        setPadding(activity.dp(MARGIN), 0, activity.dp(MARGIN), 0)
+        steps.background = activity.badge()
+        steps.setPadding(activity.dp(2), 0, activity.dp(2), 0)
         addView(steps, ViewGroup.LayoutParams(WRAP, activity.dp(40)))
     }
 
@@ -28,14 +31,15 @@ class Breadcrumb(private val activity: MainActivity, private val chosen: (Int) -
         steps.removeAllViews()
         names.forEachIndexed { i, name ->
             val isLast = i == names.lastIndex
-            if (i > 0) steps.put(activity.label(14f, R.color.text_faint).apply { text = "›" })
-            steps.put(activity.label(14f, if (isLast) R.color.text else R.color.accent).apply {
+            if (i > 0) steps.put(activity.label(13f, R.color.text_dim).apply { text = "›" })
+            steps.put(activity.label(13f, if (isLast) R.color.text else R.color.accent).apply {
                 text = name
                 maxWidth = activity.dp(220)
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(activity.dp(8), 0, activity.dp(8), 0)
                 if (!isLast) {
-                    background = activity.rowBackground()
+                    background = activity.badgePart()
+                    setPadding(activity.dp(8), 0, activity.dp(8), 0)
                     setOnClickListener { chosen(i) }
                 }
             }, WRAP, 40)

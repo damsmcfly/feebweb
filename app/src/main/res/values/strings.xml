@@ -122,6 +122,7 @@
     <string name="saved">SAVED</string>
     <string name="forget">Forget</string>
     <string name="forget_question">Forget %1$s?</string>
+    <string name="manage_players">Add or edit…</string>
     <string name="retry">Try again</string>
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>

@@ -30,6 +30,9 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     private val levels = arrayListOf(Level(null))
     private val level get() = levels.last()
 
+    /** Where browsing starts: in the list of roots or, if there is only one, right inside it. */
+    private val first get() = if (levels[0].entries?.size == 1) 1 else 0
+
     override val view: View = activity.column {
         val c = activity
         put(breadcrumb, FILL)
@@ -38,7 +41,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
             minimumHeight = c.dp(64)
             put(up, 48, 48)
             put(title, 0, WRAP, 1f).setPadding(c.dp(MARGIN), 0, c.dp(8), 0)
-            put(c.iconButton(R.drawable.ic_refresh, R.string.refresh) { Thumbnails.retryFolders(); load(level) }, 48, 48)
+            put(c.iconButton(R.drawable.ic_refresh, R.string.refresh) { refresh() }, 48, 48)
         }, FILL)
         list.adapter = adapter
         list.setOnItemClickListener { _, _, i, _ ->
@@ -70,18 +73,25 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     }
 
     fun toTop() {
-        while (levels.size > 1) levels.removeAt(levels.lastIndex)
+        while (levels.size > first + 1) levels.removeAt(levels.lastIndex)
+    }
+
+    private fun refresh() {
+        Thumbnails.retryFolders()
+        load(level)
+        // The list of roots isn't shown if there is only one, but there may be more by now
+        if (levels.size > 1 && first == 1) load(levels[0])
     }
 
     override fun back(): Boolean {
-        if (levels.size == 1) return false
+        if (levels.size <= first + 1) return false
         levels.removeAt(levels.lastIndex)
         display()
         return true
     }
 
     private fun backTo(index: Int) {
-        while (levels.size > index + 1) levels.removeAt(levels.lastIndex)
+        while (levels.size > first + index + 1) levels.removeAt(levels.lastIndex)
         display()
     }
 
@@ -93,9 +103,10 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     }
 
     private fun display() {
-        up.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
+        if (first == 1 && levels.size == 1) levels += Level(levels[0].entries!![0])
+        up.visibility = if (levels.size > first + 1) View.VISIBLE else View.GONE
         title.text = level.entry?.name ?: activity.getString(R.string.folders)
-        breadcrumb.show(levels.map { it.entry?.name ?: activity.getString(R.string.folders) })
+        breadcrumb.show(levels.drop(first).map { it.entry?.name ?: activity.getString(R.string.folders) })
         showIndex()
         if (level.entries == null) load(level) else loadCovers()
         adapter.notifyDataSetChanged()
@@ -105,9 +116,14 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     private fun load(target: Level) {
         empty.show(activity.getString(R.string.loading))
         Player.load({ if (target.entry == null) it.roots() else it.entries(target.entry.path) }, { entries ->
+            val before = first
             target.entries = entries
-            if (target === level) {
-                empty.show(activity.getString(if (target.entry == null) R.string.no_roots else R.string.empty_folder))
+            if (target === levels[0]) {
+                if (target === level) empty.show(activity.getString(R.string.no_roots))
+                // Keeps the place in the list if nothing changes
+                if (target === level || first != before) display()
+            } else if (target === level) {
+                empty.show(activity.getString(R.string.empty_folder))
                 showIndex()
                 adapter.notifyDataSetChanged()
                 loadCovers()

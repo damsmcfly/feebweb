@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.InputType
@@ -137,6 +138,12 @@ fun Context.slider(description: Int, steps: Int) = SeekBar(this).apply {
     contentDescription = getString(description)
     minimumHeight = dp(40)
 }
+
+/** A small rounded badge, 28 dp high in a view of 40 dp, which leaves enough room for a finger. Set the padding afterwards. */
+fun Context.badge() = InsetDrawable(ripple(rounded(R.color.surface, 8), 8), 0, dp(6), 0, dp(6))
+
+/** Pressed effect for a part of a [badge]. */
+fun Context.badgePart() = InsetDrawable(ripple(null, 8), 0, dp(6), 0, dp(6))
 
 /** Pressed effect for a whole row outside of a ListView. */
 fun Context.rowBackground() = RippleDrawable(ColorStateList.valueOf(color(R.color.ripple)), null, ColorDrawable(Color.WHITE))

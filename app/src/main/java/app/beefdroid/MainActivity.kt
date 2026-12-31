@@ -1,8 +1,11 @@
 package app.beefdroid
 
 import android.app.Activity
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Menu
@@ -17,6 +20,7 @@ import android.widget.TextView
 import android.widget.Toast
 import app.beefdroid.core.Playback
 import app.beefdroid.core.Playlist
+import app.beefdroid.core.Server
 import app.beefdroid.ui.CoverView
 import app.beefdroid.ui.FILL
 import app.beefdroid.ui.MARGIN
@@ -28,6 +32,7 @@ import app.beefdroid.ui.Screen
 import app.beefdroid.ui.ServerScreen
 import app.beefdroid.ui.SettingsScreen
 import app.beefdroid.ui.WRAP
+import app.beefdroid.ui.badge
 import app.beefdroid.ui.color
 import app.beefdroid.ui.column
 import app.beefdroid.ui.dp
@@ -56,6 +61,7 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var settingsScreen: SettingsScreen
     private lateinit var content: FrameLayout
     private lateinit var status: TextView
+    private lateinit var light: GradientDrawable
     private lateinit var retry: View
     private lateinit var miniPlayer: LinearLayout
     private lateinit var miniCover: CoverView
@@ -69,6 +75,7 @@ class MainActivity : Activity(), Player.Listener {
 
     /** A full-size screen on top of the tabs: the settings, the choice of a player, or nothing. */
     private var page: Screen? = null
+    private var serversFromSettings = false
     private var shownServer: String? = null
 
     /** The playlist shown on the playlists tab. */
@@ -176,13 +183,14 @@ class MainActivity : Activity(), Player.Listener {
     }
 
     fun openServers() {
+        serversFromSettings = page === settingsScreen
         page = serverScreen
         showScreen()
     }
 
-    /** Back to the tabs, or from the choice of a player to the settings. */
+    /** Back to the tabs, or from the choice of a player to the settings if they were open before. */
     fun closePage() {
-        page = if (page === serverScreen) settingsScreen else null
+        page = if (page === serverScreen && serversFromSettings) settingsScreen else null
         showScreen()
     }
 
@@ -218,13 +226,17 @@ class MainActivity : Activity(), Player.Listener {
     private fun showStatus() {
         val failed = Player.connection == Player.Connection.FAILED
         status.text = when (Player.connection) {
-            Player.Connection.ON -> Player.server?.name?.ifEmpty { null } ?: listOf(Player.state?.playerTitle.orEmpty(), Player.server?.label.orEmpty())
-                .filter { it.isNotEmpty() }.joinToString(" · ")
+            Player.Connection.ON -> Player.server?.displayName?.removeSuffix(":${Server.DEFAULT_PORT}")
             Player.Connection.CONNECTING -> getString(R.string.connecting)
             Player.Connection.FAILED -> Player.connectionError
             Player.Connection.OFF -> ""
         }
-        status.setTextColor(color(if (failed) R.color.accent else R.color.text_dim))
+        status.visibility = if (Player.connection == Player.Connection.OFF) View.GONE else View.VISIBLE
+        light.setColor(getColor(when (Player.connection) {
+            Player.Connection.ON -> R.color.light_on
+            Player.Connection.CONNECTING -> R.color.light_wait
+            else -> R.color.light_off
+        }))
         status.maxLines = if (failed) 4 else 1
         retry.visibility = if (failed) View.VISIBLE else View.GONE
     }
@@ -245,6 +257,30 @@ class MainActivity : Activity(), Player.Listener {
     }
 
     // --- Layout ---
+
+    /** The saved players, with the current one in the accent color. */
+    private fun chooseServer() {
+        val servers = Player.servers
+        val menu = PopupMenu(this, status)
+        servers.forEachIndexed { i, server ->
+            val name = SpannableString(server.displayName)
+            val current = server.url == Player.server?.url
+            if (current) name.setSpan(ForegroundColorSpan(color(R.color.accent)), 0, name.length, 0)
+            val item = menu.menu.add(Menu.NONE, i, Menu.NONE, name)
+            if (current) item.contentDescription = getString(R.string.selected, server.displayName)
+        }
+        menu.menu.add(Menu.NONE, servers.size, Menu.NONE, R.string.manage_players)
+        menu.setOnMenuItemClickListener {
+            val server = servers.getOrNull(it.itemId)
+            when {
+                server == null -> openServers()
+                server.url != Player.server?.url -> Player.use(server)
+                Player.connection == Player.Connection.FAILED -> Player.reconnect()
+            }
+            true
+        }
+        menu.show()
+    }
 
     private fun chooseMedia(anchor: View) {
         val menu = PopupMenu(this, anchor)
@@ -289,11 +325,22 @@ class MainActivity : Activity(), Player.Listener {
     private fun build(): View {
         val c = this
         content = FrameLayout(c)
-        status = label(13f, R.color.text_dim)
+        light = GradientDrawable().apply { shape = GradientDrawable.OVAL; setBounds(0, 0, c.dp(8), c.dp(8)) }
+        val arrow = getDrawable(R.drawable.ic_expand)!!.mutate().apply { setTint(color(R.color.text_dim)); setBounds(0, 0, c.dp(18), c.dp(18)) }
+        status = label(13f).apply {
+            background = badge()
+            setPadding(c.dp(10), c.dp(10), c.dp(6), c.dp(10))
+            minHeight = c.dp(40)
+            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = c.dp(8)
+            setCompoundDrawablesRelative(light, null, arrow, null)
+            setOnClickListener { chooseServer() }
+        }
         retry = iconButton(R.drawable.ic_refresh, R.string.retry) { Player.reconnect() }
         topBar = row {
             setPadding(c.dp(MARGIN), c.dp(4), 0, 0)
-            put(status, 0, WRAP, 1f)
+            // As wide as its text, but never over the buttons
+            put(row { put(status) }, 0, WRAP, 1f)
             put(retry, 48, 48)
             put(iconButton(R.drawable.ic_settings, R.string.settings) { page = settingsScreen; showScreen() }, 48, 48)
         }
