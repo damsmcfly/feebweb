@@ -50,6 +50,7 @@ class DetailsView(context: Context) : ScrollView(context) {
             R.string.info_disc to d.disc,
             R.string.info_year to d.year,
             R.string.info_genre to d.genre,
+            R.string.info_publisher to d.publisher,
             R.string.info_specs to d.specs
         )) {
             if (value.isEmpty()) continue

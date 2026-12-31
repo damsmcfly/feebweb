@@ -65,9 +65,9 @@ class SquareFrame(context: Context, private val child: View) : ViewGroup(context
     }
 }
 
-/** Keeps the track details right below the cover, which may use the full width, and centers both in the available space. */
+/** Keeps the track details right below the cover, which may use the full width. Any space left is shared evenly by the gaps. */
 class CoverWithDetails(context: Context, private val cover: View, private val details: View) : ViewGroup(context) {
-    private val gap = context.dp(16)
+    private val gap = context.dp(12)
 
     init {
         addView(cover)
@@ -92,10 +92,11 @@ class CoverWithDetails(context: Context, private val cover: View, private val de
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val size = cover.measuredWidth
         val free = b - t - paddingTop - paddingBottom - size - gap - details.measuredHeight
-        val top = paddingTop + (free / 2).coerceAtLeast(0)
+        val share = (free / 3).coerceAtLeast(0)
+        val top = paddingTop + share
         val left = (r - l - size) / 2
         cover.layout(left, top, left + size, top + size)
-        val below = top + size + gap
+        val below = top + size + gap + share
         details.layout(paddingLeft, below, paddingLeft + details.measuredWidth, below + details.measuredHeight)
     }
 }

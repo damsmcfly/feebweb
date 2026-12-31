@@ -29,8 +29,10 @@ import app.beefdroid.ui.dp
 import app.beefdroid.ui.icon
 import app.beefdroid.ui.iconButton
 import app.beefdroid.ui.label
+import app.beefdroid.ui.marquee
 import app.beefdroid.ui.put
 import app.beefdroid.ui.row
+import app.beefdroid.ui.show
 import app.beefdroid.ui.tint
 
 class MainActivity : Activity(), Player.Listener {
@@ -210,8 +212,8 @@ class MainActivity : Activity(), Player.Listener {
         val item = state?.item
         miniPlayer.visibility = if (item != null && selected != 0 && page == null) View.VISIBLE else View.GONE
         if (item == null) return
-        miniTitle.text = item.title
-        miniArtist.text = item.artist
+        miniTitle.show(item.title)
+        miniArtist.show(item.artist)
         val playing = state.playback == Playback.PLAYING
         miniButton.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         miniButton.contentDescription = getString(if (playing) R.string.pause else R.string.play)
@@ -254,8 +256,8 @@ class MainActivity : Activity(), Player.Listener {
             put(retry, 48, 48)
             put(iconButton(R.drawable.ic_settings, R.string.settings) { page = settingsScreen; showScreen() }, 48, 48)
         }
-        miniTitle = label(15f)
-        miniArtist = label(13f, R.color.text_dim)
+        miniTitle = label(15f).marquee()
+        miniArtist = label(13f, R.color.text_dim).marquee()
         miniButton = iconButton(R.drawable.ic_play, R.string.play) { Player.run { it.playPause() } }
         miniPlayer = row {
             setBackgroundColor(color(R.color.surface))

@@ -66,6 +66,20 @@ fun Context.label(size: Float = 16f, color: Int = R.color.text, bold: Boolean = 
         ellipsize = TextUtils.TruncateAt.END
     }
 
+/** Scrolls by itself, forever, if the text doesn't fit. Change the text with [show]. */
+fun TextView.marquee() = apply {
+    setSingleLine(true)
+    ellipsize = TextUtils.TruncateAt.MARQUEE
+    marqueeRepeatLimit = -1
+    isHorizontalFadingEdgeEnabled = true
+    setFadingEdgeLength(context.dp(16))
+    // Android only scrolls text which is focused or selected
+    isSelected = true
+}
+
+/** Setting the same text again would make a marquee start over. */
+fun TextView.show(value: String) { if (text.toString() != value) text = value }
+
 fun Context.rounded(color: Int, radius: Int) = GradientDrawable().apply {
     setColor(color(color))
     cornerRadius = dp(radius).toFloat()

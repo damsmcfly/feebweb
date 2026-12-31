@@ -14,6 +14,7 @@
     <string name="info_disc">Disc</string>
     <string name="info_year">Year</string>
     <string name="info_genre">Genre</string>
+    <string name="info_publisher">Publisher</string>
     <string name="info_specs">Specs</string>
     <string name="queue">Queue</string>
     <string name="files">Files</string>

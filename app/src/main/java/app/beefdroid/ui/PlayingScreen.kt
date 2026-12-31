@@ -12,12 +12,14 @@ import android.widget.FrameLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.TextView
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
 import app.beefdroid.core.Playback
 import app.beefdroid.core.PlayerOption
 import app.beefdroid.core.formatTime
+import kotlin.math.ceil
 
 class PlayingScreen(activity: MainActivity) : Screen(activity) {
     private val cover = CoverView(activity)
@@ -25,9 +27,9 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
     private val coverFrame = FrameLayout(activity)
     private var infoKey: String? = null
     private var viewer: ArtworkViewer? = null
-    private val title = activity.label(22f, bold = true, lines = 2)
-    private val artist = activity.label(16f, R.color.accent)
-    private val album = activity.label(14f, R.color.text_dim)
+    private val title = activity.label(22f, bold = true).marquee()
+    private val artist = activity.label(16f, R.color.accent).marquee()
+    private val album = activity.label(14f, R.color.text_dim).marquee()
     private val elapsed = activity.label(12f, R.color.text_dim)
     private val duration = activity.label(12f, R.color.text_dim)
     private val infoButton = activity.iconButton(R.drawable.ic_info, R.string.info) { toggleInfo() }
@@ -83,10 +85,10 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         info.visibility = View.GONE
         info.onTap { toggleInfo() }
         for (text in listOf(elapsed, duration, volumeText)) {
-            text.minWidth = c.dp(36)
-            // Digits of equal width, so that the sliders don't move
+            // Digits of equal width in a view of fixed width: the sliders don't move, and the marquees aren't disturbed
             text.fontFeatureSettings = "tnum"
         }
+        fitWidth(volumeText, "100 %")
         duration.gravity = Gravity.END
         volumeText.gravity = Gravity.END
         // Icons have 12 dp of air inside their buttons: with 12 dp of padding they line up with the text at 24 dp
@@ -100,7 +102,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             put(infoButton, 48, 48)
         }
         val controls = c.column {
-            setPadding(c.dp(12), 0, c.dp(12), c.dp(8))
+            setPadding(c.dp(12), 0, c.dp(12), c.dp(4))
             if (landscape) {
                 put(details, FILL)
                 put(View(c), FILL, 12)
@@ -108,9 +110,10 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             put(c.row {
                 setPadding(c.dp(12), 0, c.dp(12), 0)
                 put(elapsed)
-                put(seek, 0, WRAP, 1f)
+                put(seek, 0, 40, 1f)
                 put(duration)
             }, FILL)
+            // Slider to buttons: 40 / 2 + 8 above, 48 / 2 + 4 below
             put(View(c), FILL, 8)
             put(c.row {
                 gravity = Gravity.CENTER
@@ -124,11 +127,11 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
                 put(View(c), 0, 1, 1f)
                 put(c.iconButton(R.drawable.ic_stop, R.string.stop) { Player.run { it.stop() } }, 48, 48)
             }, FILL)
-            put(View(c), FILL, 12)
+            put(View(c), FILL, 4)
             put(c.row {
                 setPadding(0, 0, c.dp(12), 0)
                 put(mute, 48, 48)
-                put(volume, 0, WRAP, 1f)
+                put(volume, 0, 48, 1f)
                 put(steps, 0, WRAP, 1f)
                 put(volumeText)
             }, FILL)
@@ -140,7 +143,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             put(frame, 0, FILL, 2f)
             put(ScrollView(c).apply { isFillViewport = true; controls.gravity = Gravity.CENTER_VERTICAL; addView(controls) }, 0, FILL, 3f)
         } else c.column {
-            put(CoverWithDetails(c, coverFrame, details).apply { setPadding(0, c.dp(8), 0, c.dp(8)) }, FILL, 0, 1f)
+            put(CoverWithDetails(c, coverFrame, details).apply { setPadding(0, c.dp(4), 0, 0) }, FILL, 0, 1f)
             put(controls, FILL)
         }
     }
@@ -163,9 +166,9 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
     private fun showState() {
         val state = Player.state
         val item = state?.item
-        title.text = item?.title ?: activity.getString(R.string.nothing_playing)
-        artist.text = item?.artist
-        album.text = if (item == null) "" else item.album + if (item.year.isEmpty()) "" else " (${item.year})"
+        title.show(item?.title ?: activity.getString(R.string.nothing_playing))
+        artist.show(item?.artist.orEmpty())
+        album.show(if (item == null) "" else item.album + if (item.year.isEmpty()) "" else " (${item.year})")
         infoButton.visibility = if (item == null) View.INVISIBLE else View.VISIBLE
         if (info.visibility == View.VISIBLE && item?.key != infoKey) {
             if (item == null) toggleInfo() else loadInfo()
@@ -180,7 +183,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         volume.visibility = if (v?.isStepOnly == true) View.GONE else View.VISIBLE
         steps.visibility = if (v?.isStepOnly == true) View.VISIBLE else View.GONE
         if (!changingVolume) volume.progress = Player.volumePercent
-        volumeText.text = if (v == null || v.isStepOnly) "" else "${Player.volumePercent} %"
+        volumeText.show(if (v == null || v.isStepOnly) "" else "${Player.volumePercent} %")
         tick.run()
     }
 
@@ -213,13 +216,21 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         }
     }
 
+    /** Makes room for [longest], or for the icons above and below if those are wider. */
+    private fun fitWidth(view: TextView, longest: String) {
+        val width = maxOf(activity.dp(36), ceil(view.paint.measureText(longest)).toInt() + 1)
+        if (view.maxWidth != width) view.width = width
+    }
+
     private fun showPosition() {
         val item = Player.state?.item
         val length = item?.duration ?: 0.0
         seek.isEnabled = length > 0
-        duration.text = if (length > 0) formatTime(length) else ""
+        duration.show(if (length > 0) formatTime(length) else "")
+        fitWidth(elapsed, formatTime(length))
+        fitWidth(duration, formatTime(length))
         if (seeking) return
-        elapsed.text = if (item == null) "" else formatTime(Player.position)
+        elapsed.show(if (item == null) "" else formatTime(Player.position))
         seek.progress = if (length > 0) (Player.position / length * SEEK_STEPS).toInt() else 0
     }
 

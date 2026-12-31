@@ -131,13 +131,13 @@ class CoreTest {
 
     @Test fun trackDetails() {
         fun answer(vararg columns: String) = reply("GET /api/player", """{"player":{"playbackState":"playing","activeItem":{"playlistId":"p1","index":1,"columns":[${columns.joinToString { "\"$it\"" }}]}}}""")
-        answer("Night Crusing", "Emapea", "Emapea", "Bees, Trees and Flowers", "15", "16", "1", "?", "2021-05-07", "?", "MP3", "320", "44100", "?")
+        answer("Night Crusing", "Emapea", "Emapea", "Bees, Trees and Flowers", "15", "16", "1", "?", "2021-05-07", "?", "MP3", "320", "44100", "?", "?", "Cold Busted", "?")
         assertEquals(
-            TrackDetails("Night Crusing", "Emapea", "", "Bees, Trees and Flowers", "15 / 16", "1", "2021", "", "MP3 · 320 kbps · 44.1 kHz"),
+            TrackDetails("Night Crusing", "Emapea", "", "Bees, Trees and Flowers", "15 / 16", "1", "2021", "", "Cold Busted", "MP3 · 320 kbps · 44.1 kHz"),
             client().currentDetails()
         )
         answer("T", "A", "Various", "B", "?", "?", "?", "?", "?", "Jazz", "FLAC", "900", "48000", "24")
-        assertEquals(TrackDetails("T", "A", "Various", "B", "", "", "", "Jazz", "FLAC · 900 kbps · 48 kHz · 24 bit"), client().currentDetails())
+        assertEquals(TrackDetails("T", "A", "Various", "B", "", "", "", "Jazz", "", "FLAC · 900 kbps · 48 kHz · 24 bit"), client().currentDetails())
         assertEquals("2021", ActiveItem("", 0, 0, 0.0, 0.0, listOf("", "", "", "07/05/2021")).year)
     }
 

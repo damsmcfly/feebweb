@@ -75,12 +75,15 @@ data class TrackDetails(
     val disc: String,
     val year: String,
     val genre: String,
+    val publisher: String,
     val specs: String
 ) {
     companion object {
         internal val COLUMNS = listOf(
             "%title%", "%artist%", "%album artist%", "%album%", "%tracknumber%", "%totaltracks%", "%discnumber%",
-            "%totaldiscs%", "%date%", "%genre%", "%codec%", "%bitrate%", "%samplerate%", "%__bitspersample%"
+            "%totaldiscs%", "%date%", "%genre%", "%codec%", "%bitrate%", "%samplerate%", "%__bitspersample%",
+            // The same thing, depending on the file format and the tagger
+            "%publisher%", "%label%", "%organization%"
         )
 
         internal fun of(c: List<String>): TrackDetails {
@@ -97,6 +100,7 @@ data class TrackDetails(
             return TrackDetails(
                 c.column(0), c.column(1), c.column(2).takeIf { it != c.column(1) }.orEmpty(), c.column(3),
                 number(c.column(4), c.column(5)), number(c.column(6), c.column(7)), yearOf(c.column(8)), c.column(9),
+                (14..16).map { c.column(it) }.firstOrNull { it.isNotEmpty() }.orEmpty(),
                 specs.filter { it.isNotEmpty() }.joinToString(" · ")
             )
         }
@@ -149,7 +153,7 @@ data class Update(val player: PlayerState?, val playlists: List<Playlist>?, val 
 private fun yearOf(date: String) = Regex("\\d{4}").find(date)?.value.orEmpty()
 
 /** foobar2000 formats missing fields as "?". */
-private fun List<String>.column(i: Int) = getOrElse(i) { "" }.let { if (it == "?") "" else it }
+private fun List<String>.column(i: Int) = getOrElse(i) { "" }.trim().let { if (it == "?") "" else it }
 
 fun formatTime(seconds: Double): String {
     if (seconds.isNaN() || seconds < 0) return "0:00"
