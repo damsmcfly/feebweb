@@ -35,9 +35,7 @@ class IndexedList(context: Context) : LinearLayout(context) {
         frame.addView(bubble, FrameLayout.LayoutParams(context.dp(72), context.dp(72), Gravity.CENTER))
         list.emptyView = empty
         put(frame, 0, FILL, 1f)
-        put(index, 28, FILL)
-        // Swipes from the edge belong to Android and to gesture apps
-        (index.layoutParams as LayoutParams).rightMargin = context.dp(EDGE)
+        put(index, AlphabetIndex.WIDTH, FILL)
         index.visibility = GONE
     }
 
@@ -54,13 +52,12 @@ class IndexedList(context: Context) : LinearLayout(context) {
         list.smoothScrollBy(0, 0)
         list.setSelection(position)
     }
-
-    private companion object {
-        const val EDGE = 24
-    }
 }
 
-/** Letters below each other. Sliding over them goes to the names which start with them. */
+/**
+ * Letters below each other. Sliding over them goes to the names which start with them.
+ * They are on the inner side of the strip, clear of the edge where swipes belong to Android or to gesture apps.
+ */
 @SuppressLint("ViewConstructor")
 private class AlphabetIndex(
     context: Context,
@@ -74,31 +71,37 @@ private class AlphabetIndex(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = 11 * resources.displayMetrics.scaledDensity
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = Typeface.DEFAULT_BOLD
     }
+    private val column = context.dp(LETTERS_WIDTH).toFloat()
+    private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.color(R.color.surface) }
     private val normal = context.color(R.color.text_dim)
     private val accent = context.color(R.color.accent)
 
     init { contentDescription = context.getString(R.string.alphabet) }
 
     /** Letters don't get further apart than this, so that a short index stays together. */
-    private val step get() = (usable / letters.size).coerceAtMost(context.dp(26).toFloat())
+    private val step get() = (usable / letters.size).coerceAtMost(context.dp(20).toFloat())
     private val usable get() = (height - 2 * context.dp(8)).toFloat().coerceAtLeast(1f)
     private val start get() = (height - step * letters.size) / 2
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
+        if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(Rect(0, 0, column.toInt(), height))
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (letters.isEmpty()) return
+        if (current >= 0) {
+            val radius = context.dp(5).toFloat()
+            canvas.drawRoundRect(0f, start - step / 4, column, start + step * letters.size + step / 4, radius, radius, back)
+        }
         // If they don't fit, some are left out. They can still be reached.
         val every = ceil(paint.textSize * 1.15f / step).toInt().coerceAtLeast(1)
         for (i in letters.indices step every) {
             paint.color = if (current in i until i + every) accent else normal
-            canvas.drawText(letters[i].first, width / 2f, start + step * (i + every / 2f) + paint.textSize * 0.36f, paint)
+            canvas.drawText(letters[i].first, column / 2, start + step * (i + every / 2f) + paint.textSize * 0.36f, paint)
         }
     }
 
@@ -123,5 +126,10 @@ private class AlphabetIndex(
             }
         }
         return true
+    }
+
+    companion object {
+        const val WIDTH = 40
+        private const val LETTERS_WIDTH = 28
     }
 }
