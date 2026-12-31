@@ -5,6 +5,7 @@ import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.FrameLayout
 import app.beefdroid.MainActivity
@@ -52,6 +53,12 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         val c = activity
         list.adapter = adapter
         list.isFastScrollEnabled = true
+        list.setOnScrollListener(object : AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(view: AbsListView, state: Int) {
+                if (state == AbsListView.OnScrollListener.SCROLL_STATE_IDLE) loadArtworkAhead()
+            }
+            override fun onScroll(view: AbsListView, first: Int, visible: Int, total: Int) {}
+        })
         list.setOnItemClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::play) }
         list.setOnItemLongClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::showTrackMenu); true }
         search.addTextChangedListener(object : TextWatcher {
@@ -150,6 +157,12 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         adapter.notifyDataSetChanged()
     }
 
+    private fun loadArtworkAhead() {
+        val id = shownId ?: return
+        val next = list.lastVisiblePosition + 1
+        if (next > 0) Thumbnails.loadAhead(id, (next until next + AHEAD).mapNotNull(adapter::getItem))
+    }
+
     private fun showEmptyText() {
         val message = when {
             error != null -> error!!
@@ -176,6 +189,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
                 error = null
                 showEmptyText()
                 adapter.notifyDataSetChanged()
+                list.post { loadArtworkAhead() }
             }
         }) { message ->
             // Stays in "loading", so that scrolling doesn't repeat the failure; the next refresh retries
@@ -326,6 +340,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
 
     private companion object {
         const val PAGE = 100
+        const val AHEAD = 40
         const val SEARCH_PAGE = 2000
     }
 }

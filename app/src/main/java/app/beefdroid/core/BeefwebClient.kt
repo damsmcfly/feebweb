@@ -82,12 +82,25 @@ class BeefwebClient(val server: Server) {
     /** Cover of the current track, or null if there is none. */
     fun currentArtwork(): ByteArray? = image("api/artwork/current")
 
-    /** Cover of a track in a playlist, or null if there is none. */
-    fun artwork(playlist: String, index: Int): ByteArray? = image("api/artwork/${path(playlist)}/$index")
+    /**
+     * Cover of a track in a playlist, or null if there is none. [measured] gets the milliseconds until the
+     * player answered, those of the download, and the size.
+     */
+    fun artwork(playlist: String, index: Int, measured: (Long, Long, Int) -> Unit = { _, _, _ -> }): ByteArray? =
+        image("api/artwork/${path(playlist)}/$index", measured)
 
-    private fun image(path: String): ByteArray? = try {
+    private fun image(path: String, measured: (Long, Long, Int) -> Unit = { _, _, _ -> }): ByteArray? = try {
         val c = open(path)
-        try { checkStatus(c); readAll(c.inputStream, MAX_ARTWORK) } finally { c.disconnect() }
+        try {
+            val start = System.nanoTime()
+            checkStatus(c)
+            val answered = System.nanoTime()
+            val bytes = readAll(c.inputStream, MAX_ARTWORK)
+            measured((answered - start) / 1_000_000, (System.nanoTime() - answered) / 1_000_000, bytes.size)
+            bytes
+        } finally {
+            c.disconnect()
+        }
     } catch (e: ApiException) {
         if (e.status == 404) null else throw e
     }
