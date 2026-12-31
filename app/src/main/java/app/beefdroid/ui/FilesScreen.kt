@@ -4,12 +4,12 @@ import android.graphics.BitmapFactory
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
-import android.widget.FrameLayout
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
 import app.beefdroid.Settings
 import app.beefdroid.core.FsEntry
+import app.beefdroid.core.alphabet
 
 /** Browses the music folders which are set up in beefweb's own settings. */
 class FilesScreen(activity: MainActivity) : Screen(activity) {
@@ -22,14 +22,17 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
 
     private val title = activity.label(20f, bold = true)
     private val up = activity.iconButton(R.drawable.ic_back, R.string.back) { back() }
-    private val list = activity.list()
-    private val empty = EmptyView(activity)
+    private val breadcrumb = Breadcrumb(activity, ::backTo)
+    private val content = IndexedList(activity)
+    private val list get() = content.list
+    private val empty get() = content.empty
     private val adapter = FileAdapter()
     private val levels = arrayListOf(Level(null))
     private val level get() = levels.last()
 
     override val view: View = activity.column {
         val c = activity
+        put(breadcrumb, FILL)
         put(c.row {
             setPadding(c.dp(4), c.dp(8), c.dp(4), c.dp(8))
             minimumHeight = c.dp(64)
@@ -37,17 +40,13 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
             put(title, 0, WRAP, 1f).setPadding(c.dp(16), 0, c.dp(8), 0)
             put(c.iconButton(R.drawable.ic_refresh, R.string.refresh) { Thumbnails.retryFolders(); load(level) }, 48, 48)
         }, FILL)
-        val frame = FrameLayout(c)
-        frame.addView(list)
-        frame.addView(empty)
-        list.emptyView = empty
         list.adapter = adapter
         list.setOnItemClickListener { _, _, i, _ ->
             val entry = adapter.getItem(i)
             if (entry.isDirectory) open(entry) else showMenu(entry)
         }
         list.setOnItemLongClickListener { _, _, i, _ -> showMenu(adapter.getItem(i)); true }
-        put(frame, FILL, 0, 1f)
+        put(content, FILL, 0, 1f)
     }
 
     override fun show() = display()
@@ -81,6 +80,11 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         return true
     }
 
+    private fun backTo(index: Int) {
+        while (levels.size > index + 1) levels.removeAt(levels.lastIndex)
+        display()
+    }
+
     private fun open(entry: FsEntry) {
         level.position = list.firstVisiblePosition
         level.offset = list.getChildAt(0)?.top ?: 0
@@ -91,6 +95,8 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     private fun display() {
         up.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
         title.text = level.entry?.name ?: activity.getString(R.string.folders)
+        breadcrumb.show(levels.map { it.entry?.name ?: activity.getString(R.string.folders) })
+        showIndex()
         if (level.entries == null) load(level) else loadCovers()
         adapter.notifyDataSetChanged()
         list.setSelectionFromTop(level.position, level.offset)
@@ -102,10 +108,20 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
             target.entries = entries
             if (target === level) {
                 empty.show(activity.getString(if (target.entry == null) R.string.no_roots else R.string.empty_folder))
+                showIndex()
                 adapter.notifyDataSetChanged()
                 loadCovers()
             }
         }) { message -> if (target === level) empty.show(message) }
+    }
+
+    /** Folders and files are sorted separately, so the index is for the one there is more of. */
+    private fun showIndex() {
+        val (folders, files) = level.entries.orEmpty().partition { it.isDirectory }
+        content.setLetters(
+            if (folders.size >= files.size) alphabet(folders.map { it.name })
+            else alphabet(files.map { it.name }).map { (letter, i) -> letter to i + folders.size }
+        )
     }
 
     private fun loadCovers() {

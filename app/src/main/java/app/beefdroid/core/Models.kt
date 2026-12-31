@@ -254,7 +254,7 @@ internal object Parse {
         list(a) { FsEntry(it.optString("name"), it.optString("path"), it.optString("type") == "D") }
             .filter { it.isDirectory || it.name.substringAfterLast('.', "").lowercase() !in NOT_AUDIO }
             .filter { !it.name.startsWith(".") }
-            .sortedWith(compareBy<FsEntry> { !it.isDirectory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            .sortedWith(compareBy<FsEntry> { !it.isDirectory }.thenBy { sortKey(it.name) })
 
     class Picture(val name: String, val path: String, val size: Long)
 

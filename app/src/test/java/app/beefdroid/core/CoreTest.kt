@@ -383,6 +383,19 @@ class CoreTest {
         assertEquals(13, requests.size)
     }
 
+    @Test fun alphabetIndex() {
+        val names = listOf("(Hed)", "1000 Travels", "ABBA", "Élan", "Eels", "émile", "Hüsker Dü", "Øster", "Zeni Geva", "東京") + List(20) { "M $it" }
+        val sorted = names.sortedBy(::sortKey)
+        assertEquals(listOf("(Hed)", "1000 Travels", "ABBA", "Eels", "Élan", "émile", "Hüsker Dü"), sorted.take(7))
+        val index = alphabet(sorted)
+        assertEquals(listOf("#", "A", "E", "H", "M", "Z", "Ø", "東"), index.map { it.first })
+        assertEquals(3, index[2].second)
+        assertEquals("M 0", sorted[index[4].second])
+        assertEquals(emptyList<Any>(), alphabet(sorted.take(10)))
+        assertEquals(emptyList<Any>(), alphabet(List(100) { "Same $it" }))
+        assertEquals("#", alphabet(listOf("", "\u0301") + sorted)[0].first)
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

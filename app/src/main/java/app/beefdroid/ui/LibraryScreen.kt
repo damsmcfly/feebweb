@@ -6,8 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
-import android.widget.FrameLayout
-import android.widget.SectionIndexer
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
@@ -19,8 +17,8 @@ import app.beefdroid.core.LibraryGroup
 import app.beefdroid.core.LibraryInfo
 import app.beefdroid.core.LibraryKind
 import app.beefdroid.core.LibraryTrack
+import app.beefdroid.core.alphabet
 import app.beefdroid.core.formatTime
-import java.text.Normalizer
 
 /** Browses and searches the media library of the player, for all views of the media tab except folders. */
 class LibraryScreen(activity: MainActivity) : Screen(activity) {
@@ -37,7 +35,7 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
         var isLoading = false
         var position = 0
         var offset = 0
-        /** Letters for the fast scroller, and the first row of each. */
+        /** For the alphabetical index: letters, and the first row of each. */
         var letters = emptyList<Pair<String, Int>>()
     }
 
@@ -46,8 +44,10 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
     private val up = activity.iconButton(R.drawable.ic_back, R.string.back) { back() }
     private val add = activity.iconButton(R.drawable.ic_add, R.string.add_to_playlist) { showMenu(level.title, level.filter) }
     private val search = activity.input(R.string.search_hint)
-    private val list = activity.list()
-    private val empty = EmptyView(activity)
+    private val breadcrumb = Breadcrumb(activity, ::backTo)
+    private val content = IndexedList(activity)
+    private val list get() = content.list
+    private val empty get() = content.empty
     private val adapter = RowAdapter()
     private val levels = ArrayList<Level>()
     private val level get() = levels.last()
@@ -59,6 +59,7 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
 
     override val view: View = activity.column {
         val c = activity
+        put(breadcrumb, FILL)
         put(c.row {
             setPadding(c.dp(4), c.dp(8), c.dp(4), c.dp(8))
             minimumHeight = c.dp(64)
@@ -71,15 +72,10 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
             }, 0, WRAP, 1f)
             put(add, 48, 48)
         }, FILL)
-        val frame = FrameLayout(c)
-        frame.addView(list)
-        frame.addView(empty)
-        list.emptyView = empty
         list.adapter = adapter
-        list.isFastScrollEnabled = true
         list.setOnItemClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::open) }
         list.setOnItemLongClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::showMenu); true }
-        put(frame, FILL, 0, 1f)
+        put(content, FILL, 0, 1f)
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -129,11 +125,15 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
 
     override fun back(): Boolean {
         if (levels.size <= 1) return false
+        backTo(levels.size - 2)
+        return true
+    }
+
+    private fun backTo(index: Int) {
         generation++
-        levels.removeAt(levels.lastIndex)
+        while (levels.size > index + 1) levels.removeAt(levels.lastIndex)
         display()
         load()
-        return true
     }
 
     private fun display() {
@@ -144,6 +144,8 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
         // Adding the whole library by accident would be no fun
         add.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
         title.text = l.title.ifEmpty { activity.getString(R.string.unknown) }
+        breadcrumb.show(levels.map { it.title.ifEmpty { activity.getString(R.string.unknown) } })
+        content.setLetters(l.letters)
         adapter.notifyDataSetChanged()
         list.setSelectionFromTop(l.position, l.offset)
         showCount()
@@ -219,7 +221,9 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
                 if (done) {
                     l.isLoaded = true
                     l.isLoading = false
-                    l.letters = letters(l)
+                    // Tracks are in the order of their albums
+                    l.letters = if (l.kind == null) emptyList() else alphabet(l.rows.map { (it as? Row.Group)?.group?.name.orEmpty() })
+                    content.setLetters(l.letters)
                     empty.show(activity.getString(R.string.nothing_here))
                 } else {
                     loadPart(l, rows.size, rows)
@@ -270,17 +274,6 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
                 list.setSelection(0)
             }
         }) { if (g == generation) empty.show(it) }
-    }
-
-    private fun letters(l: Level): List<Pair<String, Int>> {
-        if (l.kind == null || l.rows.size < 50) return emptyList()
-        val result = ArrayList<Pair<String, Int>>()
-        l.rows.forEachIndexed { i, row ->
-            val name = Normalizer.normalize((row as? Row.Group)?.group?.name.orEmpty().take(1), Normalizer.Form.NFD).take(1).uppercase()
-            val letter = if (name.isEmpty() || !name[0].isLetter()) "#" else name
-            if (result.lastOrNull()?.first != letter) result += letter to i
-        }
-        return result
     }
 
     // --- Actions ---
@@ -347,9 +340,8 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
         load()
     }
 
-    private inner class RowAdapter : BaseAdapter(), SectionIndexer {
+    private inner class RowAdapter : BaseAdapter() {
         private val rows get() = levels.lastOrNull()?.rows.orEmpty()
-        private val letters get() = levels.lastOrNull()?.letters.orEmpty()
 
         override fun getCount() = rows.size
         override fun getItem(position: Int): Row? = rows.getOrNull(position)
@@ -358,10 +350,6 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
         override fun getItemViewType(position: Int) = if (rows[position] is Row.Header) 1 else 0
         override fun areAllItemsEnabled() = false
         override fun isEnabled(position: Int) = rows.getOrNull(position) !is Row.Header
-
-        override fun getSections(): Array<Any> = letters.map { it.first }.toTypedArray()
-        override fun getPositionForSection(section: Int) = letters.getOrNull(section)?.second ?: 0
-        override fun getSectionForPosition(position: Int) = letters.indexOfLast { it.second <= position }.coerceAtLeast(0)
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val row = rows[position]
