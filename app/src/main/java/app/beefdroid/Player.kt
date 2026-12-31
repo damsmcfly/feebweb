@@ -321,6 +321,14 @@ object Player {
         main.post { if (client === c) onError?.invoke(message) }
     }
 
+    fun enqueue(playlist: String, index: Int, done: () -> Unit) {
+        val back = Settings.returnAfterQueue
+        // The queue screen marks the track to return to, which is only known now
+        run({ done(); notify(Change.QUEUE) }) { if (back) Settings.returnPoint = it.enqueueAndReturn(playlist, index, Settings.returnPoint) else it.enqueue(playlist, index) }
+    }
+
+    fun clearQueue() = run { it.clearQueueAndReturn(Settings.returnPoint) }
+
     fun seek(seconds: Double) {
         val s = state ?: return
         val item = s.item ?: return

@@ -180,6 +180,52 @@ class BeefwebClient(val server: Server) {
         return true
     }
 
+    /**
+     * Adds a track to the queue, and makes the playlist go on afterwards where the queue interrupted it.
+     * Players carry on from the last queued track instead, so the track to return to becomes the last one of
+     * the queue. [known] is the result of the previous call; the new one is null if there is nowhere to return.
+     */
+    fun enqueueAndReturn(playlist: String, index: Int, known: ReturnPoint?): ReturnPoint? {
+        val now = query(player = true, playlists = true, queue = true)
+        val queue = now.queue.orEmpty()
+        val old = known?.takeIf { it.matches(queue.lastOrNull()) }
+        val real = (if (old == null) queue else queue.dropLast(1)) + QueueItem(playlist, index, emptyList())
+        val point = returnPoint(now, old, real)
+        if (old != null) removeFromQueue(queue.lastIndex)
+        enqueue(playlist, index)
+        if (point != null) enqueue(point.playlistId, point.index)
+        return point
+    }
+
+    private fun returnPoint(now: Update, old: ReturnPoint?, queue: List<QueueItem>): ReturnPoint? {
+        val options = now.player?.options.orEmpty()
+        // With shuffle there is no particular track to go back to
+        if (old == null && !options.all { it.isInOrder }) return null
+        val item = now.player?.item
+        val start = old ?: item?.takeIf { it.index >= 0 }?.let { ReturnPoint(it.playlistId, it.index + 1) } ?: return null
+        val count = now.playlists?.find { it.id == start.playlistId }?.itemCount ?: return null
+        var next = start.index
+        // What was queued on purpose doesn't need to be played twice
+        while (queue.any { it.playlistId == start.playlistId && it.itemIndex == next }) next++
+        if (next >= count) {
+            if (count == 0 || options.none { it.repeatsPlaylist }) return null
+            next = 0
+        }
+        // The player gets there by itself
+        if (queue.last().let { it.playlistId == start.playlistId && it.itemIndex == next - 1 }) return null
+        return ReturnPoint(start.playlistId, next)
+    }
+
+    /** Empties the queue, but still returns to the playlist if a queued track is playing right now. */
+    fun clearQueueAndReturn(known: ReturnPoint?) {
+        val now = query(player = true, playlists = false, queue = true)
+        val item = now.player?.item
+        clearQueue()
+        if (known != null && known.matches(now.queue?.lastOrNull()) && item != null &&
+            !(item.playlistId == known.playlistId && item.index == known.index - 1)
+        ) enqueue(known.playlistId, known.index)
+    }
+
     fun removeFromQueue(queueIndex: Int) = post("api/playqueue/remove", JSONObject().put("queueIndex", queueIndex))
     fun clearQueue() = post("api/playqueue/clear")
 

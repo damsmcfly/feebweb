@@ -21,7 +21,7 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
             put(c.label(20f, bold = true).apply { setText(R.string.queue) }, 0, WRAP, 1f)
             put(c.iconButton(R.drawable.ic_clear_all, R.string.clear) {
                 if (Player.queue.isNotEmpty())
-                    c.confirm(c.getString(R.string.clear_queue_question), R.string.clear) { Player.run { it.clearQueue() } }
+                    c.confirm(c.getString(R.string.clear_queue_question), R.string.clear) { Player.clearQueue() }
             }, 48, 48)
         }, FILL)
         val frame = FrameLayout(c)
@@ -52,7 +52,11 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val row = convertView as? RowView ?: RowView(activity, R.drawable.ic_close)
             val item = getItem(position)
-            row.bind(item.title, item.artist, "", R.drawable.ic_note)
+            if (position == count - 1 && Settings.returnPoint?.matches(item) == true) {
+                row.bind(item.title, activity.getString(R.string.back_to_playlist), "", R.drawable.ic_back)
+            } else {
+                row.bind(item.title, item.artist, "", R.drawable.ic_note)
+            }
             row.button?.contentDescription = activity.getString(R.string.remove_from_queue)
             row.button?.setOnClickListener { Player.run { it.removeFromQueue(position) } }
             return row

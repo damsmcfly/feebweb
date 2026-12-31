@@ -172,6 +172,50 @@ class CoreTest {
         assertEquals(listOf(7, 8), queue.toList())
     }
 
+    @Test fun returnsToThePlaylist() {
+        val queue = CopyOnWriteArrayList<Pair<String, Int>>()
+        var playing = "p1" to 2
+        var order = 0
+        // Works like foobar2000: the queue first, then whatever comes after the last track
+        fun next() { playing = if (queue.isNotEmpty()) queue.removeAt(0) else playing.first to playing.second + 1 }
+        hooks["GET /api/query"] = {
+            reply("GET /api/query", """{"player":{"playbackState":"playing","activeItem":{"playlistId":"${playing.first}","index":${playing.second},"columns":["T"]},
+                "options":[{"id":"playbackOrder","name":"","type":"enum","value":$order,"enumNames":[]}]},
+                "playlists":[{"id":"p1","itemCount":10},{"id":"p2","itemCount":5}],
+                "playQueue":[${queue.joinToString { """{"playlistId":"${it.first}","itemIndex":${it.second},"columns":[]}""" }}]}""")
+        }
+        fun number(name: String) = Regex(""""$name":(\d+)""").find(requests.last())!!.groupValues[1].toInt()
+        hooks["POST /api/playqueue/clear"] = { queue.clear() }
+        hooks["POST /api/playqueue/add"] = { queue += Regex(""""plref":"(\w+)"""").find(requests.last())!!.groupValues[1] to number("itemIndex") }
+        hooks["POST /api/playqueue/remove"] = { queue.removeAt(number("queueIndex")) }
+        for (path in listOf("clear", "add", "remove")) reply("POST /api/playqueue/$path", "", 204)
+        var point: ReturnPoint? = null
+        fun add(playlist: String, index: Int) { point = client().enqueueAndReturn(playlist, index, point) }
+        fun played(n: Int) = List(n) { next(); playing }
+
+        // Track 3 of 10 is playing (index 2). Queue two others, one of them from elsewhere.
+        add("p1", 7); add("p2", 0)
+        assertEquals(listOf("p1" to 7, "p2" to 0, "p1" to 3, "p1" to 4), played(4))
+        // One more while the first queued track is already playing
+        playing = "p1" to 2; add("p1", 7); next(); add("p1", 8)
+        assertEquals(listOf("p1" to 8, "p1" to 3, "p1" to 4), played(3))
+        // The next track itself is queued: not twice
+        playing = "p1" to 2; add("p1", 3); assertNull(point); add("p1", 7)
+        assertEquals(listOf("p1" to 3, "p1" to 7, "p1" to 4), played(3))
+        // Queue on the last track: nowhere to return, unless the playlist repeats
+        playing = "p1" to 9; add("p2", 1); assertNull(point); queue.clear()
+        order = 1; add("p2", 1)
+        assertEquals(listOf("p2" to 1, "p1" to 0), played(2))
+        // Shuffle
+        order = 4; add("p1", 5); assertNull(point); assertEquals(1, queue.size); queue.clear(); order = 0
+        // Clearing the queue: still returns if a queued track is playing
+        playing = "p1" to 2; add("p1", 7); add("p1", 8)
+        next(); client().clearQueueAndReturn(point)
+        assertEquals(listOf("p1" to 3), queue.toList())
+        queue.clear(); playing = "p1" to 2; point = null; add("p1", 7); client().clearQueueAndReturn(point)
+        assertTrue(queue.isEmpty())
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

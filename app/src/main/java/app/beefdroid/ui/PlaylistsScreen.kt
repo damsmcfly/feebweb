@@ -245,7 +245,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             track.title,
             R.string.play to { play(track) },
             R.string.add_to_queue to {
-                Player.run({ activity.toast(R.string.added_to_queue) }) { it.enqueue(id, track.index) }
+                Player.enqueue(id, track.index) { activity.toast(R.string.added_to_queue) }
             },
             R.string.remove_from_playlist to { Player.run { it.removeTrack(id, track.index) } }
         )

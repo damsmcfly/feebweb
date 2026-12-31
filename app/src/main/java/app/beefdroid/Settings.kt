@@ -3,6 +3,7 @@ package app.beefdroid
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import app.beefdroid.core.ReturnPoint
 
 /** How the app looks and behaves. The computers to connect to are kept by [Player]. */
 object Settings {
@@ -57,6 +58,16 @@ object Settings {
     var keepQueuedAhead: Boolean
         get() = prefs.getBoolean("keep_queued_ahead", false)
         set(value) = prefs.edit().putBoolean("keep_queued_ahead", value).apply()
+
+    /** Whether the playlist goes on after the queue where it was interrupted. */
+    var returnAfterQueue: Boolean
+        get() = prefs.getBoolean("return_after_queue", true)
+        set(value) = prefs.edit().putBoolean("return_after_queue", value).apply()
+
+    /** The track which was added to the end of the queue for that. */
+    var returnPoint: ReturnPoint?
+        get() = prefs.getString("return_playlist", null)?.let { ReturnPoint(it, prefs.getInt("return_index", 0)) }
+        set(value) = prefs.edit().putString("return_playlist", value?.playlistId).putInt("return_index", value?.index ?: 0).apply()
 
     /** Covers in playlists. The one of the current track is always shown. */
     var showArtwork: Boolean

@@ -74,6 +74,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 artwork.background = c.rowBackground()
                 put(artwork, FILL)
                 heading(R.string.playback)
+                switch(R.string.return_after_queue, R.string.return_after_queue_help, { Settings.returnAfterQueue }) { Settings.returnAfterQueue = it }
                 switch(R.string.keep_ahead, R.string.keep_ahead_help, { Settings.keepQueuedAhead }) { Settings.keepQueuedAhead = it }
                 put(View(c), FILL, 24)
             })

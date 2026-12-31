@@ -61,6 +61,21 @@ data class ActiveItem(
 
 /** Something like shuffle, repeat or "stop after current". [enumNames] is null for on/off options. */
 data class PlayerOption(val id: String, val name: String, val enumNames: List<String>?, val value: Int) {
+    /** False if this makes the player choose tracks in another order than that of the playlist. */
+    val isInOrder get() = when (id) {
+        "playbackOrder", Parse.LEGACY_MODE -> value <= 1
+        // DeaDBeeF
+        "playbackMode" -> value <= 2
+        "shuffle" -> value == 0
+        else -> true
+    }
+
+    val repeatsPlaylist get() = when (id) {
+        "playbackOrder", Parse.LEGACY_MODE -> value == 1
+        "playbackMode", "repeat" -> value == 2
+        else -> false
+    }
+
     val valueName get() = if (enumNames == null) (if (value != 0) "On" else "Off") else enumNames.getOrElse(value) { "" }
 }
 
@@ -140,6 +155,11 @@ data class QueueItem(val playlistId: String, val itemIndex: Int, val columns: Li
 
     val title get() = columns.column(0)
     val artist get() = columns.column(1)
+}
+
+/** Where a playlist goes on once the queue has been played. */
+data class ReturnPoint(val playlistId: String, val index: Int) {
+    fun matches(item: QueueItem?) = item != null && item.playlistId == playlistId && item.itemIndex == index
 }
 
 data class FsEntry(val name: String, val path: String, val isDirectory: Boolean)

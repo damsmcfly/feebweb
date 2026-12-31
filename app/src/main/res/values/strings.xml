@@ -125,6 +125,9 @@
     <string name="keep_screen_on">Keep screen on</string>
     <string name="keep_screen_on_help">Prevent the screen from turning off while the app is open.</string>
     <string name="playback">Playback</string>
+    <string name="return_after_queue">Return to the playlist after the queue</string>
+    <string name="return_after_queue_help">Continue where the queue interrupted the playlist. For this, the next track of the playlist is added to the end of the queue.</string>
+    <string name="back_to_playlist">Back to the playlist</string>
     <string name="keep_ahead">Keep tracks queued ahead</string>
     <string name="keep_ahead_help">When you tap a queued track, keep the tracks that were queued ahead of it instead of removing them.</string>
     <string name="album_artwork">Album artwork</string>
