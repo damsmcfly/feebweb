@@ -56,6 +56,11 @@ object Settings {
         get() = MediaScreen.View.values().find { it.name == prefs.getString("media_view", null) } ?: MediaScreen.View.FOLDERS
         set(value) = prefs.edit().putString("media_view", value.name).apply()
 
+    /** Whether the alphabetical index has an entry for each script besides Latin. */
+    var indexAllScripts: Boolean
+        get() = prefs.getBoolean("index_all_scripts", true)
+        set(value) = prefs.edit().putBoolean("index_all_scripts", value).apply()
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", false)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()

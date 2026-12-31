@@ -51,7 +51,7 @@ class ServerScreen(activity: MainActivity) : Screen(activity) {
         }
         addView(c.column {
             clipToPadding = false
-            setPadding(c.dp(24), c.dp(16), c.dp(24), c.dp(24))
+            setPadding(c.dp(MARGIN), c.dp(16), c.dp(MARGIN), c.dp(24))
             put(c.label(26f, bold = true).apply { setText(R.string.connect_title) }, FILL)
             put(c.label(15f, R.color.text_dim, lines = 8).apply { setText(R.string.connect_help) }, FILL).setPadding(0, c.dp(8), 0, c.dp(16))
             put(find, FILL)

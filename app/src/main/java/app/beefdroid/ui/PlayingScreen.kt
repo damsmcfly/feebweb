@@ -90,9 +90,8 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         fitWidth(volumeText, "100 %")
         duration.gravity = Gravity.END
         volumeText.gravity = Gravity.END
-        // Icons have 12 dp of air inside their buttons: with 12 dp of padding they line up with the text at 24 dp
         val details = c.row {
-            setPadding(c.dp(if (landscape) 12 else 24), 0, c.dp(if (landscape) 0 else 12), 0)
+            setPadding(c.dp(MARGIN), 0, 0, 0)
             put(c.column {
                 put(title, FILL)
                 put(artist, FILL).setPadding(0, c.dp(2), 0, 0)
@@ -101,13 +100,13 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             put(infoButton, 48, 48)
         }
         val controls = c.column {
-            setPadding(c.dp(12), 0, c.dp(12), c.dp(4))
+            setPadding(0, 0, 0, c.dp(4))
             if (landscape) {
                 put(details, FILL)
                 put(View(c), FILL, 8)
             }
             put(c.row {
-                setPadding(c.dp(12), 0, c.dp(12), 0)
+                setPadding(c.dp(MARGIN), 0, c.dp(MARGIN), 0)
                 put(elapsed)
                 put(seek, 0, 40, 1f)
                 put(duration)
@@ -128,7 +127,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
             }, FILL)
             put(View(c), FILL, 4)
             put(c.row {
-                setPadding(0, 0, c.dp(12), 0)
+                setPadding(0, 0, c.dp(MARGIN), 0)
                 put(mute, 48, 48)
                 put(volume, 0, 48, 1f)
                 put(steps, 0, WRAP, 1f)

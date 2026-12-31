@@ -34,10 +34,10 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         val c = activity
         put(breadcrumb, FILL)
         put(c.row {
-            setPadding(c.dp(4), c.dp(8), c.dp(4), c.dp(8))
+            setPadding(0, c.dp(8), 0, c.dp(8))
             minimumHeight = c.dp(64)
             put(up, 48, 48)
-            put(title, 0, WRAP, 1f).setPadding(c.dp(16), 0, c.dp(8), 0)
+            put(title, 0, WRAP, 1f).setPadding(c.dp(MARGIN), 0, c.dp(8), 0)
             put(c.iconButton(R.drawable.ic_refresh, R.string.refresh) { Thumbnails.retryFolders(); load(level) }, 48, 48)
         }, FILL)
         list.adapter = adapter
@@ -119,8 +119,8 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     private fun showIndex() {
         val (folders, files) = level.entries.orEmpty().partition { it.isDirectory }
         content.setLetters(
-            if (folders.size >= files.size) alphabet(folders.map { it.name })
-            else alphabet(files.map { it.name }).map { (letter, i) -> letter to i + folders.size }
+            if (folders.size >= files.size) alphabet(folders.map { it.name }, Settings.indexAllScripts)
+            else alphabet(files.map { it.name }, Settings.indexAllScripts).map { (letter, i) -> letter to i + folders.size }
         )
     }
 

@@ -387,13 +387,19 @@ class CoreTest {
         val names = listOf("(Hed)", "1000 Travels", "ABBA", "Élan", "Eels", "émile", "Hüsker Dü", "Øster", "Zeni Geva", "東京") + List(20) { "M $it" }
         val sorted = names.sortedBy(::sortKey)
         assertEquals(listOf("(Hed)", "1000 Travels", "ABBA", "Eels", "Élan", "émile", "Hüsker Dü"), sorted.take(7))
-        val index = alphabet(sorted)
-        assertEquals(listOf("#", "A", "E", "H", "M", "Z", "Ø", "東"), index.map { it.first })
-        assertEquals(3, index[2].second)
-        assertEquals("M 0", sorted[index[4].second])
-        assertEquals(emptyList<Any>(), alphabet(sorted.take(10)))
-        assertEquals(emptyList<Any>(), alphabet(List(100) { "Same $it" }))
-        assertEquals("#", alphabet(listOf("", "\u0301") + sorted)[0].first)
+        val latin = alphabet(sorted, false)
+        assertEquals(listOf("#", "A", "E", "H", "M", "Z"), latin.map { it.first })
+        assertEquals(3, latin[2].second)
+        assertEquals("M 0", sorted[latin[4].second])
+        assertEquals(emptyList<Any>(), alphabet(sorted.take(10), true))
+        assertEquals(emptyList<Any>(), alphabet(List(100) { "Same $it" }, true))
+        assertEquals("#", alphabet(listOf("", "\u0301") + sorted, true)[0].first)
+        // Hundreds of different characters are one entry
+        val many = (sorted + listOf("Кино", "Аквариум", "はっぴいえんど", "ボリス", "소녀시대", "「symbol") + (0x4E00..0x5000).map { it.toChar() + "x" }).sortedBy(::sortKey)
+        val all = alphabet(many, true)
+        assertEquals(listOf("#", "A", "E", "H", "M", "Z", "Я", "한", "あ", "漢"), all.map { it.first })
+        assertEquals("Аквариум", many[all[6].second])
+        assertEquals(6, alphabet(many, false).size)
     }
 
     @Test fun serverNames() {

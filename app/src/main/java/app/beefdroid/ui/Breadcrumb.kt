@@ -17,7 +17,7 @@ class Breadcrumb(private val activity: MainActivity, private val chosen: (Int) -
         isHorizontalScrollBarEnabled = false
         isHorizontalFadingEdgeEnabled = true
         setFadingEdgeLength(activity.dp(24))
-        steps.setPadding(activity.dp(12), 0, activity.dp(12), 0)
+        steps.setPadding(activity.dp(MARGIN - 8), 0, activity.dp(MARGIN - 8), 0)
         addView(steps, ViewGroup.LayoutParams(WRAP, activity.dp(40)))
     }
 

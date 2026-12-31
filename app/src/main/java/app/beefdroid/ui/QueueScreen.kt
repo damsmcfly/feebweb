@@ -18,7 +18,7 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
     override val view: View = activity.column {
         val c = activity
         put(c.row {
-            setPadding(c.dp(20), c.dp(8), c.dp(4), c.dp(8))
+            setPadding(c.dp(MARGIN), c.dp(8), 0, c.dp(8))
             put(c.label(20f, bold = true).apply { setText(R.string.queue) }, 0, WRAP, 1f)
             put(c.iconButton(R.drawable.ic_clear_all, R.string.clear) {
                 if (items.isNotEmpty())

@@ -35,8 +35,6 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
         var isLoading = false
         var position = 0
         var offset = 0
-        /** For the alphabetical index: letters, and the first row of each. */
-        var letters = emptyList<Pair<String, Int>>()
     }
 
     private val title = activity.label(20f, bold = true)
@@ -61,11 +59,11 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
         val c = activity
         put(breadcrumb, FILL)
         put(c.row {
-            setPadding(c.dp(4), c.dp(8), c.dp(4), c.dp(8))
+            setPadding(0, c.dp(8), 0, c.dp(8))
             minimumHeight = c.dp(64)
             put(up, 48, 48)
             put(c.column {
-                setPadding(c.dp(16), 0, c.dp(8), 0)
+                setPadding(c.dp(MARGIN), 0, c.dp(8), 0)
                 put(title, FILL)
                 put(count, FILL)
                 put(search, FILL, 52)
@@ -129,6 +127,12 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
         return true
     }
 
+    /** Tracks have no index, because they are in the order of their albums. */
+    private fun showIndex(l: Level) = content.setLetters(
+        if (l.kind == null) emptyList()
+        else alphabet(l.rows.map { (it as? Row.Group)?.group?.name.orEmpty() }, Settings.indexAllScripts)
+    )
+
     private fun backTo(index: Int) {
         generation++
         while (levels.size > index + 1) levels.removeAt(levels.lastIndex)
@@ -145,7 +149,7 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
         add.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
         title.text = l.title.ifEmpty { activity.getString(R.string.unknown) }
         breadcrumb.show(levels.map { it.title.ifEmpty { activity.getString(R.string.unknown) } })
-        content.setLetters(l.letters)
+        showIndex(l)
         adapter.notifyDataSetChanged()
         list.setSelectionFromTop(l.position, l.offset)
         showCount()
@@ -221,9 +225,7 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
                 if (done) {
                     l.isLoaded = true
                     l.isLoading = false
-                    // Tracks are in the order of their albums
-                    l.letters = if (l.kind == null) emptyList() else alphabet(l.rows.map { (it as? Row.Group)?.group?.name.orEmpty() })
-                    content.setLetters(l.letters)
+                    showIndex(l)
                     empty.show(activity.getString(R.string.nothing_here))
                 } else {
                     loadPart(l, rows.size, rows)
@@ -355,7 +357,7 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
             val row = rows[position]
             if (row is Row.Header) {
                 val header = convertView as? android.widget.TextView ?: activity.label(14f, R.color.accent, bold = true).apply {
-                    setPadding(activity.dp(20), activity.dp(16), activity.dp(20), activity.dp(8))
+                    setPadding(activity.dp(MARGIN), activity.dp(16), activity.dp(MARGIN), activity.dp(8))
                 }
                 header.setText(row.title)
                 return header

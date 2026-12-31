@@ -35,9 +35,9 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     override val view: View = activity.column {
         val c = activity
         put(c.row {
-            setPadding(c.dp(4), c.dp(8), c.dp(20), c.dp(8))
+            setPadding(0, c.dp(8), c.dp(MARGIN), c.dp(8))
             put(c.iconButton(R.drawable.ic_back, R.string.back) { c.closePage() }, 48, 48)
-            put(c.label(20f, bold = true).apply { setText(R.string.settings) }, 0, WRAP, 1f).setPadding(c.dp(16), 0, 0, 0)
+            put(c.label(20f, bold = true).apply { setText(R.string.settings) }, 0, WRAP, 1f).setPadding(c.dp(MARGIN), 0, 0, 0)
         }, FILL)
         put(ScrollView(c).apply {
             addView(c.column {
@@ -60,6 +60,9 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                     Settings.keepScreenOn = it
                     c.applyKeepScreenOn()
                 }
+                heading(R.string.alphabet)
+                option(R.string.index_all, R.string.index_all_help, RadioButton(c), { Settings.indexAllScripts }) { Settings.indexAllScripts = true }
+                option(R.string.index_latin, R.string.index_latin_help, RadioButton(c), { !Settings.indexAllScripts }) { Settings.indexAllScripts = false }
                 heading(R.string.accent)
                 accents(this)
                 heading(R.string.corners)
@@ -88,7 +91,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     private fun LinearLayout.heading(text: Int) {
         put(context.label(14f, R.color.accent, bold = true).apply { setText(text) }, FILL)
-            .setPadding(context.dp(20), context.dp(20), context.dp(20), context.dp(8))
+            .setPadding(context.dp(MARGIN), context.dp(20), context.dp(MARGIN), context.dp(8))
     }
 
     /** A row with a switch or radio button at its end. The whole row can be tapped. */
@@ -147,7 +150,6 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         val c = activity
         // A grid of five columns lines up on narrow screens as well
         for (line in Settings.Accent.available.chunked(COLUMNS)) parent.put(c.row {
-            setPadding(c.dp(12), 0, c.dp(12), 0)
             for (accent in line) put(c.column {
                 gravity = Gravity.CENTER
                 val selected = accent == Settings.accent
@@ -176,7 +178,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private fun corners(parent: LinearLayout) {
         val c = activity
         parent.put(c.row {
-            setPadding(c.dp(20), 0, c.dp(4), 0)
+            setPadding(c.dp(MARGIN), 0, 0, 0)
             put(preview, 96, 96)
             put(c.column {
                 put(c.slider(R.string.corners, Settings.MAX_CORNERS).apply {

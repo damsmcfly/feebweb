@@ -19,6 +19,7 @@ import app.beefdroid.core.Playback
 import app.beefdroid.core.Playlist
 import app.beefdroid.ui.CoverView
 import app.beefdroid.ui.FILL
+import app.beefdroid.ui.MARGIN
 import app.beefdroid.ui.MediaScreen
 import app.beefdroid.ui.PlayingScreen
 import app.beefdroid.ui.PlaylistsScreen
@@ -291,7 +292,7 @@ class MainActivity : Activity(), Player.Listener {
         status = label(13f, R.color.text_dim)
         retry = iconButton(R.drawable.ic_refresh, R.string.retry) { Player.reconnect() }
         topBar = row {
-            setPadding(c.dp(20), c.dp(4), c.dp(4), 0)
+            setPadding(c.dp(MARGIN), c.dp(4), 0, 0)
             put(status, 0, WRAP, 1f)
             put(retry, 48, 48)
             put(iconButton(R.drawable.ic_settings, R.string.settings) { page = settingsScreen; showScreen() }, 48, 48)
@@ -302,7 +303,7 @@ class MainActivity : Activity(), Player.Listener {
         miniButton = iconButton(R.drawable.ic_play, R.string.play) { Player.run { it.playPause() } }
         miniPlayer = row {
             setBackgroundColor(color(R.color.surface))
-            setPadding(c.dp(20), c.dp(6), c.dp(4), c.dp(6))
+            setPadding(c.dp(MARGIN), c.dp(6), 0, c.dp(6))
             put(miniCover, 44, 44)
             put(column {
                 setPadding(c.dp(12), 0, c.dp(4), 0)

@@ -30,6 +30,9 @@ import app.beefdroid.R
 const val FILL = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
+/** Space at the sides of the screen, in dp. Icons have as much air inside their buttons, so those go right to the edge. */
+const val MARGIN = 12
+
 val Context.isLandscape get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
 fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
@@ -166,7 +169,7 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
     init {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = context.dp(60)
-        setPadding(context.dp(20), context.dp(8), context.dp(if (button != null) 4 else 20), context.dp(8))
+        setPadding(context.dp(MARGIN), context.dp(8), context.dp(if (button != null) 0 else MARGIN), context.dp(8))
         if (artwork) {
             icon.setBackgroundColor(context.color(R.color.surface))
             icon.outlineProvider = ArtworkOutline

@@ -71,12 +71,12 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             override fun afterTextChanged(s: Editable?) = filter()
         })
         searchBar.visibility = View.GONE
-        searchBar.setPadding(c.dp(16), c.dp(4), c.dp(4), c.dp(8))
+        searchBar.setPadding(c.dp(MARGIN), c.dp(4), 0, c.dp(8))
         searchBar.put(search, 0, 52, 1f)
         searchBar.put(c.iconButton(R.drawable.ic_close, R.string.close) { closeSearch() }, 48, 48)
         return c.column {
             put(c.row {
-                setPadding(c.dp(20), c.dp(8), c.dp(4), c.dp(8))
+                setPadding(c.dp(MARGIN), c.dp(8), 0, c.dp(8))
                 put(c.column {
                     put(c.row {
                         put(name)
