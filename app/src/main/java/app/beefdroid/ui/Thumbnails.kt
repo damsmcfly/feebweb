@@ -62,13 +62,21 @@ object Thumbnails {
     private lateinit var root: File
     private lateinit var connectivity: ConnectivityManager
     private var size = 0
-    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private val cache = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
     private val missing = HashSet<String>()
 
+    /** Covers known to be saved, so there is no need to load them ahead. */
+    private val onDisk = HashSet<String>()
+
     /** Everything unfinished. A request that isn't in here anymore was given up. */
     private val requests = HashMap<String, Request>()
+    /** First we look for a saved copy, */
+    private val toRead = ArrayList<Request>()
+    private var isReading = false
+
+    /** and then wait for a download. */
     private val waiting = ArrayList<Request>()
     private val running = HashSet<Request>()
     private val timings = ArrayDeque<Timing>()
@@ -122,7 +130,9 @@ object Thumbnails {
         cancelSync()
         cache.evictAll()
         missing.clear()
+        onDisk.clear()
         requests.clear()
+        toRead.clear()
         waiting.clear()
         running.clear()
         timings.clear()
@@ -163,6 +173,7 @@ object Thumbnails {
     fun tracksChanged() {
         epoch++
         requests.values.removeAll { it.isTrack }
+        toRead.removeAll { it.isTrack }
         waiting.removeAll { it.isTrack }
         if (sync != null) cancelSync()
     }
@@ -282,7 +293,7 @@ object Thumbnails {
         requests.values.forEach { if (it.isFolder) it.ahead = false }
         if (!connectivity.isActiveNetworkMetered) for (folder in folders.take(MAX_AHEAD_FOLDERS)) {
             val key = folderKey(folder)
-            if (cache.get(key) == null && key !in missing && key !in unserved) folderRequest(key, root, folder).ahead = true
+            if (cache.get(key) == null && key !in onDisk && key !in missing && key !in unserved) folderRequest(key, root, folder).ahead = true
         }
         dropUnwanted()
         next()
@@ -351,7 +362,7 @@ object Thumbnails {
         requests.values.forEach { if (it.isTrack) it.ahead = false }
         for (track in tracks) {
             val key = keyOf(track)
-            if (cache.get(key) == null && key !in missing) trackRequest(key, playlist, track).ahead = true
+            if (cache.get(key) == null && key !in onDisk && key !in missing) trackRequest(key, playlist, track).ahead = true
         }
         dropUnwanted()
         next()
@@ -369,7 +380,8 @@ object Thumbnails {
     private fun nameOf(key: String) = hash("${Player.server?.url}\u0000$key")
 
     private fun dropUnwanted() {
-        waiting.removeAll { r -> (r.views.isEmpty() && !r.ahead && r !== sync?.current).also { if (it) requests -= r.key } }
+        for (list in listOf(toRead, waiting))
+            list.removeAll { r -> (r.views.isEmpty() && !r.ahead && r !== sync?.current).also { if (it) requests -= r.key } }
     }
 
     private fun display(view: ImageView, bitmap: Bitmap) {
@@ -393,28 +405,59 @@ object Thumbnails {
         requests[key]?.let { return it }
         val request = Request(key, file, source, fetch)
         requests[key] = request
+        toRead += request
+        // The caller still has to say what the request is for
+        Player.main.post(::readNext)
+        return request
+    }
+
+    /** Reads saved covers one by one. What is on screen comes first, and of the others it only checks that they exist. */
+    private fun readNext() {
+        if (isReading) return
+        dropUnwanted()
+        val request = toRead.lastOrNull { it.views.isNotEmpty() } ?: toRead.firstOrNull() ?: return
+        toRead -= request
+        isReading = true
+        val isVisible = request.views.isNotEmpty()
         disk.execute {
-            val saved = try { read(request.file) } catch (e: Exception) { null }
+            var exists = false
+            val saved = try {
+                exists = isSaved(request.file)
+                if (exists && isVisible) read(request.file) else null
+            } catch (e: Exception) {
+                null
+            }
             Player.main.post {
-                if (requests[key] === request) {
-                    if (saved != null) finish(request, saved.bitmap)
-                    else if (request.isFolder && foldersOff) requests -= key
-                    else {
+                isReading = false
+                if (requests[request.key] === request) when {
+                    saved != null -> finish(request, saved.bitmap)
+                    exists && !isVisible -> {
+                        onDisk += request.key
+                        // It may have come into view meanwhile
+                        if (request.views.isNotEmpty()) toRead += request
+                        else {
+                            requests -= request.key
+                            settled(request, true)
+                        }
+                    }
+                    request.isFolder && foldersOff -> requests -= request.key
+                    else -> {
                         waiting += request
-                        dropUnwanted()
                         next()
                     }
                 }
+                readNext()
             }
         }
-        return request
     }
 
     private fun finish(request: Request, bitmap: Bitmap?) {
         requests -= request.key
         if (bitmap == null) missing += request.key
         else {
-            cache.put(request.key, bitmap)
+            onDisk += request.key
+            // What isn't needed right now must not push out what is
+            if (request.views.isNotEmpty() || cache.size() < cache.maxSize() / 2) cache.put(request.key, bitmap)
             for (view in request.views) if (view.tag == request.key) display(view, bitmap)
         }
         settled(request, true)
@@ -522,6 +565,8 @@ object Thumbnails {
     // --- Files ---
 
     private fun isOld(file: File) = System.currentTimeMillis() - file.lastModified() >= MISSING_TIME
+
+    private fun isSaved(file: File) = file.exists() && (file.length() > 0 || !isOld(file))
 
     /** Tracks without a cover are remembered as an empty file for some days, as looking for nothing is slow too. */
     private fun read(file: File): Saved? {
