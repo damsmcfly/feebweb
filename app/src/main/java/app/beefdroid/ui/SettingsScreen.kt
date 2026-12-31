@@ -1,6 +1,5 @@
 package app.beefdroid.ui
 
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -26,7 +25,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val preview = CoverView(activity)
     private val cornersText = activity.label(13f, R.color.text_dim)
     private val artwork = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 3 }
-    private val folders = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 7 }
+    private val folders = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 12 }
     private val startTab = RowView(activity, hasIcon = false)
 
     /** Bring the switches and radio buttons in line with the settings. */
@@ -111,14 +110,21 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     private fun refreshOptions() {
         refreshers.forEach { it() }
-        folders.bind(
-            activity.getString(R.string.folder_covers),
-            activity.getString(if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off) +
-                (Thumbnails.folderProblem?.let { "\n" + activity.getString(R.string.folder_problem, it) } ?: "")
-        )
+        showFolders()
         startTab.bind(activity.getString(R.string.start_tab), activity.tabNames[Settings.startTab.coerceIn(activity.tabNames.indices)])
         startTab.isEnabled = !Settings.resumeTab
         startTab.alpha = if (Settings.resumeTab) 0.4f else 1f
+    }
+
+    private fun showFolders() {
+        val without = Thumbnails.foldersWithout
+        val lines = listOfNotNull(
+            activity.getString(if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off),
+            Thumbnails.foldersLeft.takeIf { it > 0 }?.let { activity.getString(R.string.folders_left, it) },
+            without.lastOrNull()?.let { activity.getString(R.string.folders_without, without.size, it) },
+            Thumbnails.folderProblem?.let { activity.getString(R.string.folder_problem, it) }
+        )
+        folders.bind(activity.getString(R.string.folder_covers), lines.joinToString("\n"))
     }
 
     /** Beefweb needs a few lines in its configuration, which depend on the music folders. */
@@ -126,10 +132,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         if (roots.isEmpty()) activity.toast(R.string.no_roots)
         else {
             val config = FolderSetup.config(roots.map { it.path })
-            activity.explain(R.string.folder_covers, activity.getString(R.string.folder_setup, config), R.string.send_text) {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, config)
-                activity.startActivity(Intent.createChooser(send, null))
-            }
+            activity.explain(R.string.folder_covers, activity.getString(R.string.folder_setup, config), R.string.send_text) { activity.share(config) }
         }
     })
 
@@ -208,7 +211,10 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         showCorners()
         showServer()
         refreshOptions()
-        Thumbnails.onProgress = ::showArtwork
+        Thumbnails.onProgress = {
+            showArtwork()
+            showFolders()
+        }
         showArtwork()
         loadOutputs()
     }

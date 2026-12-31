@@ -263,6 +263,8 @@ class BeefwebClient(val server: Server) {
         val answer = getJson("api/browser/entries", listOf("path" to folder))
         val separator = answer.optString("pathSeparator", "/")
         val entries = answer.optJSONArray("entries")
+        // Beefweb doesn't report errors here. A drive which is waking up looks like an empty folder.
+        if (entries == null || entries.length() == 0) throw IOException("$folder: the list of files is empty")
         var pictures = Parse.folderPictures(entries)
         if (pictures.isEmpty()) for (sub in Parse.subfolders(entries).take(3)) {
             pictures = Parse.folderPictures(getJson("api/browser/entries", listOf("path" to sub)).optJSONArray("entries"))
@@ -271,15 +273,43 @@ class BeefwebClient(val server: Server) {
         if (pictures.isEmpty()) return null
         var problem = ""
         var served = false
+        var temporary = false
         for (picture in pictures.take(3)) {
             val url = FolderSetup.url(root, picture.path, separator) ?: throw NotServedException(picture.path)
             val bytes = try { image(url) } catch (e: TooBigException) { served = true; problem = "${picture.path}: too big"; continue }
+            catch (e: ApiException) { temporary = true; problem = "${picture.path}: ${e.message} (${e.status})"; continue }
             if (bytes == null) { problem = "${picture.path}: not found"; continue }
             served = true
             decode(bytes)?.let { return it }
             problem = "${picture.path}: not a readable picture"
         }
-        throw if (served) UnreadableException(problem) else NotServedException(problem)
+        throw if (temporary) IOException(problem) else if (served) UnreadableException(problem) else NotServedException(problem)
+    }
+
+    /** Goes through the same steps as [folderArtwork] and reports what happens. [describe] says what a picture is. */
+    fun explainFolder(root: String, folder: String, describe: (ByteArray) -> String): String {
+        val report = StringBuilder(folder)
+        val answer = getJson("api/browser/entries", listOf("path" to folder))
+        val entries = answer.optJSONArray("entries") ?: JSONArray()
+        report.append("\n\nEntries listed by Beefweb: ${entries.length()}")
+        val names = List(entries.length()) { entries.getJSONObject(it).optString("name") }
+        val pictures = Parse.folderPictures(entries)
+        report.append("\nPictures among them: ${pictures.size}")
+        if (pictures.isEmpty()) report.append("\n\n").append(names.take(25).joinToString("\n"))
+        for (picture in pictures.take(3)) {
+            report.append("\n\n${picture.name} (${picture.size / 1000} KB, path of ${picture.path.length} characters)\n")
+            val url = FolderSetup.url(root, picture.path, answer.optString("pathSeparator", "/"))
+            val start = System.nanoTime()
+            report.append(
+                try {
+                    if (url == null) "Not inside $root"
+                    else image(url)?.let { "${describe(it)}, ${(System.nanoTime() - start) / 1_000_000} ms" } ?: "Beefweb can't open this file (404)"
+                } catch (e: Exception) {
+                    "${e.javaClass.simpleName}: ${e.message}"
+                }
+            )
+        }
+        return report.toString()
     }
 
     fun outputs(): Outputs = Parse.outputs(getJson("api/outputs").getJSONObject("outputs"))

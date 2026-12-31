@@ -3,6 +3,7 @@ package app.beefdroid.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -239,6 +240,9 @@ fun Activity.choose(title: String, names: List<String>, selected: Int, chosen: (
         .setNegativeButton(R.string.cancel, null)
         .show()
 }
+
+fun Activity.share(text: String) =
+    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
 
 fun Activity.explain(title: Int, message: String, action: Int, chosen: () -> Unit) {
     if (!usable) return

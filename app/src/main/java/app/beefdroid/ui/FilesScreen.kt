@@ -1,5 +1,6 @@
 package app.beefdroid.ui
 
+import android.graphics.BitmapFactory
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -114,14 +115,35 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         val playlist = activity.selectedPlaylist ?: return activity.toast(R.string.no_playlist)
         fun add(replace: Boolean, play: Boolean) =
             Player.run({ activity.toast(R.string.added) }) { it.addFiles(playlist.id, entry.path, replace, play) }
+        val root = levels.getOrNull(1)?.entry ?: entry
+        val check = if (entry.isDirectory && Settings.showArtwork) arrayOf(R.string.check_cover to { checkCover(root, entry) }) else emptyArray()
         activity.menu(
             entry.name + " → " + playlist.title,
             R.string.add_and_play to { add(replace = false, play = true) },
             R.string.add_to_playlist to { add(replace = false, play = false) },
             R.string.replace_and_play to {
                 activity.confirm(activity.getString(R.string.replace_question, playlist.title), R.string.replace) { add(replace = true, play = true) }
-            }
+            },
+            *check
         )
+    }
+
+    private fun checkCover(root: FsEntry, folder: FsEntry) {
+        activity.toast(R.string.loading)
+        fun report(text: String) = activity.explain(R.string.check_cover, text, R.string.send_text) { activity.share(text) }
+        Player.load({ c ->
+            c.explainFolder(root.path, folder.path) { bytes ->
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                val start = bytes.take(12).joinToString(" ") { "%02X".format(it) }
+                if (options.outWidth > 0) "Fine: ${options.outWidth} × ${options.outHeight}, ${options.outMimeType}"
+                else "Android can't read this picture (starts with $start)"
+            }
+        }, {
+            report(it)
+            Thumbnails.retryFolder(folder)
+            adapter.notifyDataSetChanged()
+        }, failed = ::report)
     }
 
     private inner class FileAdapter : BaseAdapter() {

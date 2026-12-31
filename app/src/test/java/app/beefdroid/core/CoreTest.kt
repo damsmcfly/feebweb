@@ -241,7 +241,10 @@ class CoreTest {
         replies["GET /$url"] = Reply(200, "image/jpeg", byteArrayOf(1, 2))
         assertArrayEquals(byteArrayOf(1, 2), client().folderArtwork(root, root + "\\Été & co\\100% #1") { it })
         reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[]}""")
+        try { client().folderArtwork("/m", "/m/x") { it }; fail() } catch (e: IOException) { assertTrue("empty" in e.message!!) }
+        reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[{"name":"1.mp3","path":"/m/x/1.mp3","type":"F"}]}""")
         assertNull(client().folderArtwork("/m", "/m/x") { it })
+        assertTrue("1.mp3" in client().explainFolder("/m", "/m/x") { "" })
     }
 
     @Test fun folderPictureFallbacks() {
@@ -257,6 +260,12 @@ class CoreTest {
         replies[base + "x.jpg"] = Reply(200, "image/jpeg", byteArrayOf(7))
         fun decode(b: ByteArray) = b[0].toInt().takeIf { it > 0 }
         assertEquals(7, client().folderArtwork("/m", "/m/a", ::decode))
+        val report = client().explainFolder("/m", "/m/a") { "size ${it.size}" }
+        assertTrue(report, "cover.jpg (0 KB, path of 14 characters)\nsize 1" in report && "folder.jpg (0 KB, path of 15 characters)\nBeefweb can't open" in report)
+        // A server error on the first one
+        replies[base + "cover.jpg"] = Reply(500, "text/plain", ByteArray(0))
+        assertEquals(7, client().folderArtwork("/m", "/m/a", ::decode))
+        replies[base + "cover.jpg"] = Reply(200, "image/jpeg", byteArrayOf(0))
         replies.remove(base + "x.jpg")
         try { client().folderArtwork("/m", "/m/a", ::decode); fail() } catch (e: UnreadableException) { }
         // Only in a subfolder, the one for scans first

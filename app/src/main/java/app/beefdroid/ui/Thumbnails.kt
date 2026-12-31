@@ -281,6 +281,18 @@ object Thumbnails {
         next()
     }
 
+    /** How many folders are still to be loaded. */
+    val foldersLeft get() = requests.values.count { it.isFolder }
+
+    /** Paths of the folders which stay without a picture, whatever the reason. */
+    val foldersWithout get() = (missing + unserved).filter { it.startsWith("folder\u0000") }.map { it.substringAfter('\u0000') }
+
+    /** Forgets that the picture of [folder] couldn't be loaded. */
+    fun retryFolder(folder: FsEntry) {
+        unserved -= folderKey(folder)
+        missing -= folderKey(folder)
+    }
+
     private fun folderKey(folder: FsEntry) = "folder\u0000${folder.path}"
 
     private fun folderRequest(key: String, root: FsEntry, folder: FsEntry) =
@@ -375,6 +387,7 @@ object Thumbnails {
             for (view in request.views) if (view.tag == request.key) display(view, bitmap)
         }
         settled(request, true)
+        if (request.isFolder) onProgress()
     }
 
     /** Lets the player answer something more important first, until [resume] or for some seconds at most. */
@@ -464,6 +477,11 @@ object Thumbnails {
                 else {
                     requests -= request.key
                     settled(request, false)
+                    if (request.isFolder) {
+                        // Until the list is refreshed
+                        unserved += request.key
+                        onProgress()
+                    }
                 }
             }
             next()
