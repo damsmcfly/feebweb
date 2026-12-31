@@ -112,6 +112,15 @@ class BeefwebClient(val server: Server) {
             .getJSONObject("playlistItems")
     )
 
+    fun allTracks(playlist: String): List<Track> {
+        val tracks = ArrayList<Track>()
+        do {
+            val page = tracks(playlist, tracks.size, 2000)
+            tracks += page.tracks
+        } while (page.tracks.isNotEmpty() && tracks.size < page.totalCount)
+        return tracks
+    }
+
     fun addPlaylist(title: String): Playlist =
         Parse.playlist(JSONObject(request("api/playlists/add", emptyList(), JSONObject().put("title", title), true)))
 

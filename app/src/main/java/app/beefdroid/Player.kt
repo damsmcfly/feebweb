@@ -217,7 +217,10 @@ object Player {
     private fun apply(newState: PlayerState?, newPlaylists: List<Playlist>?, newQueue: List<QueueItem>?, tracks: Boolean) {
         setConnection(Connection.ON, null)
         if (newPlaylists != null) { playlists = newPlaylists; notify(Change.PLAYLISTS) }
-        if (tracks) notify(Change.TRACKS)
+        if (tracks) {
+            Thumbnails.tracksChanged()
+            notify(Change.TRACKS)
+        }
         if (newQueue != null) { queue = newQueue; notify(Change.QUEUE) }
         if (newState != null) {
             setState(newState)
