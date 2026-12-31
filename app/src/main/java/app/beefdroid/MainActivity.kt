@@ -17,6 +17,7 @@ import android.widget.TextView
 import android.widget.Toast
 import app.beefdroid.core.Playback
 import app.beefdroid.core.Playlist
+import app.beefdroid.ui.CoverView
 import app.beefdroid.ui.FILL
 import app.beefdroid.ui.MediaScreen
 import app.beefdroid.ui.PlayingScreen
@@ -56,6 +57,7 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var status: TextView
     private lateinit var retry: View
     private lateinit var miniPlayer: LinearLayout
+    private lateinit var miniCover: CoverView
     private lateinit var miniTitle: TextView
     private lateinit var miniArtist: TextView
     private lateinit var miniButton: ImageView
@@ -207,6 +209,7 @@ class MainActivity : Activity(), Player.Listener {
                 showMiniPlayer()
                 PlaybackService.startIfUseful(this)
             }
+            Player.Change.ARTWORK -> showMiniPlayer()
             else -> {}
         }
     }
@@ -230,6 +233,9 @@ class MainActivity : Activity(), Player.Listener {
         val item = state?.item
         miniPlayer.visibility = if (item != null && selected != 0 && page == null) View.VISIBLE else View.GONE
         if (item == null) return
+        miniCover.show(Player.artwork, 10)
+        // The corners may have been changed in the settings
+        miniCover.invalidateOutline()
         miniTitle.show(item.title)
         miniArtist.show(item.artist)
         val playing = state.playback == Playback.PLAYING
@@ -290,13 +296,20 @@ class MainActivity : Activity(), Player.Listener {
             put(retry, 48, 48)
             put(iconButton(R.drawable.ic_settings, R.string.settings) { page = settingsScreen; showScreen() }, 48, 48)
         }
+        miniCover = CoverView(c)
         miniTitle = label(15f).marquee()
         miniArtist = label(13f, R.color.text_dim).marquee()
         miniButton = iconButton(R.drawable.ic_play, R.string.play) { Player.run { it.playPause() } }
         miniPlayer = row {
             setBackgroundColor(color(R.color.surface))
             setPadding(c.dp(20), c.dp(6), c.dp(4), c.dp(6))
-            put(column { put(miniTitle, FILL); put(miniArtist, FILL) }, 0, WRAP, 1f)
+            put(miniCover, 44, 44)
+            put(column {
+                setPadding(c.dp(12), 0, c.dp(4), 0)
+                put(miniTitle, FILL)
+                put(miniArtist, FILL)
+            }, 0, WRAP, 1f)
+            put(iconButton(R.drawable.ic_previous, R.string.previous) { Player.run { it.previous() } }, 48, 48)
             put(miniButton, 48, 48)
             put(iconButton(R.drawable.ic_next, R.string.next) { Player.run { it.next() } }, 48, 48)
             setOnClickListener { select(0) }
