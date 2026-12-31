@@ -2,6 +2,7 @@ package app.beefdroid.ui
 
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.Menu
 import android.view.View
@@ -32,30 +33,75 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val refreshers = ArrayList<() -> Unit>()
     private var outputs: Outputs? = null
 
+    enum class Section(val icon: Int, val title: Int, val help: Int) {
+        PLAYER(R.drawable.ic_computer, R.string.player, R.string.player_help),
+        STARTUP(R.drawable.ic_home, R.string.startup, R.string.startup_help),
+        DISPLAY(R.drawable.ic_phone, R.string.display, R.string.display_help),
+        PLAYBACK(R.drawable.ic_queue, R.string.playback, R.string.playback_help),
+        ARTWORK(R.drawable.ic_album, R.string.album_artwork, R.string.album_artwork_help),
+        APPEARANCE(R.drawable.ic_palette, R.string.appearance, R.string.appearance_help)
+    }
+
+    /** The section which is open, or null for the list of them. Takes effect with [show]. */
+    var section: Section? = null
+
+    private val title = activity.label(20f, bold = true)
+    private val index = activity.column { for (s in Section.values()) put(entry(s), FILL) }
+    private val pages = Section.values().associateWith { s -> activity.column { fill(s); put(View(context), FILL, 24) } }
+    private val scroll = ScrollView(activity)
+
     override val view: View = activity.column {
         val c = activity
         put(c.row {
             setPadding(0, c.dp(8), c.dp(MARGIN), c.dp(8))
-            put(c.iconButton(R.drawable.ic_back, R.string.back) { c.closePage() }, 48, 48)
-            put(c.label(20f, bold = true).apply { setText(R.string.settings) }, 0, WRAP, 1f).setPadding(c.dp(MARGIN), 0, 0, 0)
+            put(c.iconButton(R.drawable.ic_back, R.string.back) { if (!back()) c.closePage() }, 48, 48)
+            put(title, 0, WRAP, 1f).setPadding(c.dp(MARGIN), 0, 0, 0)
         }, FILL)
-        put(ScrollView(c).apply {
-            addView(c.column {
-                heading(R.string.player)
+        put(scroll, FILL, 0, 1f)
+    }
+
+    override fun back(): Boolean {
+        if (section == null) return false
+        section = null
+        showSection()
+        return true
+    }
+
+    private fun showSection() {
+        title.setText(section?.title ?: R.string.settings)
+        val page = pages[section] ?: index
+        if (scroll.getChildAt(0) === page) return
+        scroll.removeAllViews()
+        scroll.addView(page)
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun entry(s: Section) = RowView(activity).apply {
+        bind(activity.getString(s.title), activity.getString(s.help), "", s.icon)
+        background = activity.rowBackground()
+        setOnClickListener { section = s; showSection() }
+    }
+
+    private fun LinearLayout.fill(s: Section) {
+        val c = activity
+        when (s) {
+            Section.PLAYER -> {
                 server.setOnClickListener { c.openServers() }
                 server.background = c.rowBackground()
                 put(server, FILL)
                 output.setOnClickListener { chooseOutput() }
                 output.background = c.rowBackground()
                 put(output, FILL)
-                heading(R.string.startup)
+            }
+            Section.STARTUP -> {
                 option(R.string.fixed_tab, R.string.fixed_tab_help, RadioButton(c), { !Settings.resumeTab }) { Settings.resumeTab = false }
                 option(R.string.resume_tab, R.string.resume_tab_help, RadioButton(c), { Settings.resumeTab }) { Settings.resumeTab = true }
                 startTab.setOnClickListener { chooseStartTab() }
                 startTab.background = c.rowBackground()
                 startTab.put(c.icon(R.drawable.ic_expand, R.color.text_dim), 32, 32)
                 put(startTab, FILL)
-                heading(R.string.display)
+            }
+            Section.DISPLAY -> {
                 switch(R.string.keep_screen_on, R.string.keep_screen_on_help, { Settings.keepScreenOn }) {
                     Settings.keepScreenOn = it
                     c.applyKeepScreenOn()
@@ -63,30 +109,41 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 heading(R.string.alphabet)
                 option(R.string.index_all, R.string.index_all_help, RadioButton(c), { Settings.indexAllScripts }) { Settings.indexAllScripts = true }
                 option(R.string.index_latin, R.string.index_latin_help, RadioButton(c), { !Settings.indexAllScripts }) { Settings.indexAllScripts = false }
-                heading(R.string.accent)
-                accents(this)
-                heading(R.string.corners)
-                corners(this)
-                heading(R.string.album_artwork)
+            }
+            Section.PLAYBACK -> {
+                switch(R.string.return_after_queue, R.string.return_after_queue_help, { Settings.returnAfterQueue }) { Settings.returnAfterQueue = it }
+                switch(R.string.keep_ahead, R.string.keep_ahead_help, { Settings.keepQueuedAhead }) { Settings.keepQueuedAhead = it }
+            }
+            Section.ARTWORK -> {
                 switch(R.string.show_artwork, R.string.show_artwork_help, { Settings.showArtwork }) {
                     Settings.showArtwork = it
                     Thumbnails.playlistsChanged()
                     showArtwork()
                 }
+                folders.setOnClickListener { explainFolders() }
+                folders.background = c.rowBackground()
+                put(folders, FILL)
                 artwork.setOnClickListener {
                     c.confirm(c.getString(R.string.delete_artwork_question), R.string.delete) { Thumbnails.deleteAll { showArtwork() } }
                 }
                 artwork.background = c.rowBackground()
-                folders.setOnClickListener { explainFolders() }
-                folders.background = c.rowBackground()
-                put(folders, FILL)
                 put(artwork, FILL)
-                heading(R.string.playback)
-                switch(R.string.return_after_queue, R.string.return_after_queue_help, { Settings.returnAfterQueue }) { Settings.returnAfterQueue = it }
-                switch(R.string.keep_ahead, R.string.keep_ahead_help, { Settings.keepQueuedAhead }) { Settings.keepQueuedAhead = it }
-                put(View(c), FILL, 24)
-            })
-        }, FILL, 0, 1f)
+                heading(R.string.corners)
+                corners(this)
+            }
+            Section.APPEARANCE -> {
+                heading(R.string.theme)
+                for (b in Settings.Brightness.values()) option(b.title, b.help, RadioButton(c), { Settings.brightness == b }) {
+                    if (b != Settings.brightness) {
+                        Settings.brightness = b
+                        // Android 12 and later start the activity again by themselves if necessary
+                        if (Build.VERSION.SDK_INT >= 31) Settings.applyBrightness(c) else c.recreate()
+                    }
+                }
+                heading(R.string.accent)
+                accents(this)
+            }
+        }
     }
 
     private fun LinearLayout.heading(text: Int) {
@@ -98,7 +155,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private fun LinearLayout.option(title: Int, help: Int, control: CompoundButton, isOn: () -> Boolean, tapped: () -> Unit) {
         val row = RowView(context, hasIcon = false)
         row.subtitle.maxLines = 5
-        row.bind(context.getString(title), context.getString(help))
+        row.bind(context.getString(title), if (help == 0) "" else context.getString(help))
         row.background = context.rowBackground()
         control.isClickable = false
         control.isFocusable = false
@@ -209,6 +266,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     override fun show() {
+        showSection()
         preview.show(Player.artwork, 24)
         showCorners()
         showServer()

@@ -1,7 +1,9 @@
 package app.beefdroid
 
+import android.app.UiModeManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.os.Build
 import app.beefdroid.core.ReturnPoint
 import app.beefdroid.ui.MediaScreen
@@ -26,6 +28,13 @@ object Settings {
         }
     }
 
+    /** Android's own setting is followed unless the user chooses otherwise. */
+    enum class Brightness(val title: Int, val help: Int) {
+        SYSTEM(R.string.theme_system, R.string.theme_system_help),
+        DARK(R.string.theme_dark, 0),
+        LIGHT(R.string.theme_light, 0)
+    }
+
     /** Half the width of the artwork, which makes it a circle. */
     const val MAX_CORNERS = 50
     private const val DEFAULT_CORNERS = 5
@@ -33,6 +42,30 @@ object Settings {
     private lateinit var prefs: SharedPreferences
 
     fun init(context: Context) { prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+
+    var brightness: Brightness
+        get() = Brightness.values().find { it.name == prefs.getString("brightness", null) } ?: Brightness.SYSTEM
+        set(value) = prefs.edit().putString("brightness", value.name).apply()
+
+    /** Since version 12, Android does this itself, also for the screen it shows while the app starts. */
+    fun applyBrightness(context: Context) {
+        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(UiModeManager::class.java).setApplicationNightMode(when (brightness) {
+            Brightness.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+            Brightness.DARK -> UiModeManager.MODE_NIGHT_YES
+            Brightness.LIGHT -> UiModeManager.MODE_NIGHT_NO
+        })
+    }
+
+    /** What an activity has to change in its configuration on older versions, or null. */
+    fun nightOverride(base: Configuration): Configuration? {
+        if (Build.VERSION.SDK_INT >= 31 || brightness == Brightness.SYSTEM) return null
+        val night = if (brightness == Brightness.DARK) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        return Configuration().apply {
+            // Everything else stays as it is
+            fontScale = 0f
+            uiMode = base.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night
+        }
+    }
 
     var accent: Accent
         get() = Accent.available.find { it.name == prefs.getString("accent", null) } ?: Accent.RED

@@ -1,6 +1,7 @@
 package app.beefdroid
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -44,6 +45,7 @@ import app.beefdroid.ui.marquee
 import app.beefdroid.ui.put
 import app.beefdroid.ui.row
 import app.beefdroid.ui.show
+import app.beefdroid.ui.tabBackground
 import app.beefdroid.ui.tint
 
 class MainActivity : Activity(), Player.Listener {
@@ -83,6 +85,11 @@ class MainActivity : Activity(), Player.Listener {
 
     private val screen get() = page ?: tabs[selected].screen
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Settings.nightOverride(base.resources.configuration)?.let(::applyOverrideConfiguration)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         theme.applyStyle(Settings.accent.style, true)
@@ -104,6 +111,7 @@ class MainActivity : Activity(), Player.Listener {
             savedInstanceState?.getString("page") == "settings" -> settingsScreen
             else -> null
         }
+        settingsScreen.section = SettingsScreen.Section.values().getOrNull(savedInstanceState?.getInt("section", -1) ?: -1)
         shownServer = Player.server?.url
         setContentView(build())
     }
@@ -111,6 +119,7 @@ class MainActivity : Activity(), Player.Listener {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("tab", selected)
+        outState.putInt("section", settingsScreen.section?.ordinal ?: -1)
         outState.putString("page", when (page) { serverScreen -> "servers"; settingsScreen -> "settings"; else -> null })
     }
 
@@ -316,6 +325,9 @@ class MainActivity : Activity(), Player.Listener {
             tab.image.tint(color)
             tab.text.setTextColor(color(color))
             tab.button.isSelected = i == selected
+            tab.button.background = if (i == selected) tabBackground() else null
+            // A background may bring its own padding
+            tab.button.setPadding(0, 0, 0, 0)
         }
         screen.show()
         showStatus()
@@ -342,7 +354,7 @@ class MainActivity : Activity(), Player.Listener {
             // As wide as its text, but never over the buttons
             put(row { put(status) }, 0, WRAP, 1f)
             put(retry, 48, 48)
-            put(iconButton(R.drawable.ic_settings, R.string.settings) { page = settingsScreen; showScreen() }, 48, 48)
+            put(iconButton(R.drawable.ic_settings, R.string.settings) { settingsScreen.section = null; page = settingsScreen; showScreen() }, 48, 48)
         }
         miniCover = CoverView(c)
         miniTitle = label(15f).marquee()

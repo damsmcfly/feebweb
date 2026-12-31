@@ -142,6 +142,9 @@ fun Context.slider(description: Int, steps: Int) = SeekBar(this).apply {
 /** A small rounded badge, 28 dp high in a view of 40 dp, which leaves enough room for a finger. Set the padding afterwards. */
 fun Context.badge() = InsetDrawable(ripple(rounded(R.color.surface, 8), 8), 0, dp(6), 0, dp(6))
 
+/** Marks the current tab, in the color of a [badge]. */
+fun Context.tabBackground() = InsetDrawable(rounded(R.color.surface, 8), dp(4), dp(4), dp(4), dp(4))
+
 /** Pressed effect for a part of a [badge]. */
 fun Context.badgePart() = InsetDrawable(ripple(null, 8), 0, dp(6), 0, dp(6))
 
