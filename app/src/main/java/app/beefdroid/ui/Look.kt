@@ -76,7 +76,7 @@ fun AlertDialog.applyLook() {
     val palette = context.palette
     if (palette.accents.isNotEmpty() || palette.id == Palette.TINTED) window?.decorView?.background?.mutate()?.setTint(palette.surface)
     val accent = context.ownAccent() ?: return
-    for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) getButton(which)?.setTextColor(accent)
+    for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) getButton(which)?.setTextColor(accent)
 }
 
 /** The palettes for dark or light mode, each shown in its own colors. */

@@ -323,8 +323,8 @@ fun Activity.ask(title: Int, initial: String, hint: Int, allowEmpty: Boolean = f
         .show().applyLook()
 }
 
-/** Sliders for red, green and blue, and a field for the code of the color. */
-fun Activity.pickColor(title: Int, initial: Int, done: (Int) -> Unit) {
+/** Sliders for red, green and blue, and a field for the code of the color. There is a button for [reset] unless it is null. */
+fun Activity.pickColor(title: Int, initial: Int, reset: (() -> Unit)?, done: (Int) -> Unit) {
     if (!usable) return
     var color = initial
     var updating = false
@@ -376,6 +376,7 @@ fun Activity.pickColor(title: Int, initial: Int, done: (Int) -> Unit) {
     }
     AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(content) })
         .setPositiveButton(R.string.ok) { _, _ -> done(color) }
+        .apply { if (reset != null) setNeutralButton(R.string.reset) { _, _ -> reset() } }
         .setNegativeButton(R.string.cancel, null)
         .show().applyLook()
 }

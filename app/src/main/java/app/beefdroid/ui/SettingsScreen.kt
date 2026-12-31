@@ -251,9 +251,11 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 isSelected = selected
                 background = c.rowBackground()
                 setOnClickListener {
-                    if (custom) c.pickColor(R.string.accent, Settings.customAccent ?: c.color(R.color.accent)) {
-                        Settings.customAccent = it
-                        Settings.accent = accent
+                    if (custom) c.pickColor(
+                        R.string.accent, Settings.customAccent ?: c.color(R.color.accent),
+                        reset = if (Settings.customAccent == null) null else ({ Settings.resetCustomAccent(); c.recreate() })
+                    ) {
+                        Settings.useCustomAccent(it)
                         c.recreate()
                     } else if (accent != Settings.accent) {
                         Settings.accent = accent

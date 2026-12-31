@@ -86,7 +86,19 @@ object Settings {
     /** The color for [Accent.CUSTOM], as chosen; null if there never was one. */
     var customAccent: Int?
         get() = if (prefs.contains("custom_accent")) prefs.getInt("custom_accent", 0) else null
-        set(value) = prefs.edit().putInt("custom_accent", value ?: 0).apply()
+        private set(value) = prefs.edit().apply { if (value == null) remove("custom_accent") else putInt("custom_accent", value) }.apply()
+
+    fun useCustomAccent(color: Int) {
+        if (accent != Accent.CUSTOM) prefs.edit().putString("accent_before", accent.name).apply()
+        customAccent = color
+        accent = Accent.CUSTOM
+    }
+
+    /** Forgets the user's own color, and goes back to the accent from before if it was in use. */
+    fun resetCustomAccent() {
+        customAccent = null
+        if (accent == Accent.CUSTOM) accent = Accent.available.find { it.name == prefs.getString("accent_before", null) } ?: Accent.RED
+    }
 
     /** The colors for dark and for light mode, by the id of a [Palette]. */
     var darkPalette: String
