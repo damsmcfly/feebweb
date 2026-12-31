@@ -74,6 +74,11 @@ object Settings {
         get() = prefs.getBoolean("artwork", true)
         set(value) = prefs.edit().putBoolean("artwork", value).apply()
 
+    /** Whether the player was last seen serving pictures from the music folders. */
+    var foldersServed: Boolean
+        get() = prefs.getBoolean("folders_served", false)
+        set(value) = prefs.edit().putBoolean("folders_served", value).apply()
+
     /** Corner radius of artwork, in percent of its size. */
     var corners: Int
         get() = prefs.getInt("corners", DEFAULT_CORNERS).coerceIn(0, MAX_CORNERS)

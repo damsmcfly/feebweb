@@ -256,6 +256,18 @@ internal object Parse {
             .filter { !it.name.startsWith(".") }
             .sortedWith(compareBy<FsEntry> { !it.isDirectory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
+    /** Path of the picture which represents a folder, given its entries. */
+    fun folderImage(a: JSONArray?): String? {
+        fun base(e: FsEntry) = e.name.substringBeforeLast('.').lowercase()
+        val images = list(a) { FsEntry(it.optString("name"), it.optString("path"), it.optString("type") == "D") }
+            .filter { !it.isDirectory && !it.name.startsWith(".") && it.name.substringAfterLast('.', "").lowercase() in IMAGES }
+            .sortedBy { it.name.lowercase() }
+        for (name in COVER_NAMES) images.find { base(it) == name }?.let { return it.path }
+        // Such as "Album - front.jpg"
+        for (name in COVER_NAMES) images.find { name in base(it) }?.let { return it.path }
+        return images.firstOrNull()?.path
+    }
+
     fun outputs(o: JSONObject): Outputs {
         val devices = list(o.optJSONArray("types")) { t ->
             list(t.optJSONArray("devices")) { d ->
@@ -269,6 +281,9 @@ internal object Parse {
     }
 
     const val LEGACY_MODE = "\u0000playbackMode"
+
+    private val COVER_NAMES = listOf("cover", "folder", "front")
+    private val IMAGES = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 
     private val NOT_AUDIO = setOf(
         "jpg", "jpeg", "png", "gif", "webp", "bmp", "pdf", "txt", "log", "nfo", "ini", "db", "md5", "sfv",

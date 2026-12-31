@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
+import app.beefdroid.Settings
 import app.beefdroid.core.FsEntry
 
 /** Browses the music folders which are set up in beefweb's own settings. */
@@ -33,7 +34,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
             minimumHeight = c.dp(64)
             put(up, 48, 48)
             put(title, 0, WRAP, 1f).setPadding(c.dp(16), 0, c.dp(8), 0)
-            put(c.iconButton(R.drawable.ic_refresh, R.string.refresh) { load(level) }, 48, 48)
+            put(c.iconButton(R.drawable.ic_refresh, R.string.refresh) { Thumbnails.retryFolders(); load(level) }, 48, 48)
         }, FILL)
         val frame = FrameLayout(c)
         frame.addView(list)
@@ -52,7 +53,10 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
 
     override fun update(change: Player.Change) {
         // The first attempt may have been made before the player was reachable
-        if (change == Player.Change.CONNECTION && Player.connection == Player.Connection.ON && level.entries == null) load(level)
+        if (change == Player.Change.CONNECTION && Player.connection == Player.Connection.ON) {
+            Thumbnails.retryFolders()
+            if (level.entries == null) load(level) else adapter.notifyDataSetChanged()
+        }
     }
 
     override fun reset() {
@@ -114,9 +118,12 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         override fun getItemId(position: Int) = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val row = convertView as? RowView ?: RowView(activity, R.drawable.ic_add)
+            val row = convertView as? RowView ?: RowView(activity, R.drawable.ic_add, artwork = true)
             val entry = getItem(position)
             row.bind(entry.name, "", "", if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_note)
+            if (entry.isDirectory && Settings.showArtwork) Thumbnails.showFolder(row.icon, levels.getOrNull(1)?.entry ?: entry, entry)
+            else Thumbnails.cancel(row.icon)
+            row.icon.invalidateOutline()
             row.button?.contentDescription = activity.getString(R.string.add_to_playlist)
             row.button?.setOnClickListener { showMenu(entry) }
             return row

@@ -1,5 +1,6 @@
 package app.beefdroid.ui
 
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -16,6 +17,7 @@ import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
 import app.beefdroid.Settings
+import app.beefdroid.core.FolderSetup
 import app.beefdroid.core.Outputs
 
 class SettingsScreen(activity: MainActivity) : Screen(activity) {
@@ -24,6 +26,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val preview = CoverView(activity)
     private val cornersText = activity.label(13f, R.color.text_dim)
     private val artwork = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 3 }
+    private val folders = RowView(activity, hasIcon = false).apply { subtitle.maxLines = 3 }
     private val startTab = RowView(activity, hasIcon = false)
 
     /** Bring the switches and radio buttons in line with the settings. */
@@ -72,6 +75,9 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                     c.confirm(c.getString(R.string.delete_artwork_question), R.string.delete) { Thumbnails.deleteAll { showArtwork() } }
                 }
                 artwork.background = c.rowBackground()
+                folders.setOnClickListener { explainFolders() }
+                folders.background = c.rowBackground()
+                put(folders, FILL)
                 put(artwork, FILL)
                 heading(R.string.playback)
                 switch(R.string.return_after_queue, R.string.return_after_queue_help, { Settings.returnAfterQueue }) { Settings.returnAfterQueue = it }
@@ -105,10 +111,26 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     private fun refreshOptions() {
         refreshers.forEach { it() }
+        folders.bind(
+            activity.getString(R.string.folder_covers),
+            activity.getString(if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off)
+        )
         startTab.bind(activity.getString(R.string.start_tab), activity.tabNames[Settings.startTab.coerceIn(activity.tabNames.indices)])
         startTab.isEnabled = !Settings.resumeTab
         startTab.alpha = if (Settings.resumeTab) 0.4f else 1f
     }
+
+    /** Beefweb needs a few lines in its configuration, which depend on the music folders. */
+    private fun explainFolders() = Player.load({ it.roots() }, { roots ->
+        if (roots.isEmpty()) activity.toast(R.string.no_roots)
+        else {
+            val config = FolderSetup.config(roots.map { it.path })
+            activity.explain(R.string.folder_covers, activity.getString(R.string.folder_setup, config), R.string.send_text) {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, config)
+                activity.startActivity(Intent.createChooser(send, null))
+            }
+        }
+    })
 
     private fun chooseStartTab() {
         val menu = PopupMenu(activity, startTab, Gravity.END)

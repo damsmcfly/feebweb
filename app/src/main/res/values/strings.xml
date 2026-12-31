@@ -131,7 +131,12 @@
     <string name="keep_ahead_help">When you tap a queued track, keep the tracks that were queued ahead of it instead of removing them.</string>
     <string name="album_artwork">Album artwork</string>
     <string name="show_artwork">Show album artwork</string>
-    <string name="show_artwork_help">Show covers in playlists. Small copies are saved on this phone over Wi‑Fi, and deleted when an album is no longer in any playlist.</string>
+    <string name="show_artwork_help">Show covers in playlists and folders. Small copies are saved on this phone over Wi‑Fi, and deleted when an album is no longer in any playlist.</string>
+    <string name="folder_covers">Covers in Files</string>
+    <string name="folder_covers_on">Working. Shows cover, folder or front, or else any picture in the folder.</string>
+    <string name="folder_covers_off">Needs a one-time setup on your computer. Tap for instructions.</string>
+    <string name="folder_setup">1. Close foobar2000.\n\n2. Press Win+R, enter %%APPDATA%%\\foobar2000-v2\\beefweb and press Enter.\n\n3. Create a text file named config.json there, with this text:\n\n%1$s\n4. Start foobar2000 again.\n\nIf config.json exists already, add only the urlMappings part to it.\n\nNote: everyone who can connect to Beefweb can then download all files in these folders. Set a password in Beefweb if others use your network.</string>
+    <string name="send_text">Send the text</string>
     <string name="tap_to_delete">Tap to delete and load again</string>
     <string name="delete_artwork_question">Delete the small covers saved on this phone? They load again when needed.</string>
     <string name="artwork_speed">Average load: %1$.1f s waiting for the player, %2$.1f s downloading %3$.1f MB</string>

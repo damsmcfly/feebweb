@@ -12,6 +12,9 @@ import java.net.URLEncoder
 import java.util.Base64
 import kotlin.math.abs
 
+/** Beefweb isn't set up to serve this file. */
+class NotServedException : IOException("Not served")
+
 class ApiException(val status: Int, message: String) : IOException(message)
 
 /** Blocking client for the beefweb HTTP API. Never call it on the main thread. */
@@ -245,6 +248,17 @@ class BeefwebClient(val server: Server) {
     fun roots(): List<FsEntry> = Parse.entries(getJson("api/browser/roots").optJSONArray("roots"))
     fun entries(path: String): List<FsEntry> =
         Parse.entries(getJson("api/browser/entries", listOf("path" to path)).optJSONArray("entries"))
+
+    /**
+     * The picture inside a folder, or null if it has none. Beefweb can list all files, but only serves those
+     * in folders which its configuration maps to a URL; see [FolderSetup].
+     */
+    fun folderArtwork(root: String, folder: String): ByteArray? {
+        val answer = getJson("api/browser/entries", listOf("path" to folder))
+        val picture = Parse.folderImage(answer.optJSONArray("entries")) ?: return null
+        val url = FolderSetup.url(root, picture, answer.optString("pathSeparator", "/")) ?: throw NotServedException()
+        return image(url) ?: throw NotServedException()
+    }
 
     fun outputs(): Outputs = Parse.outputs(getJson("api/outputs").getJSONObject("outputs"))
     fun setOutput(device: OutputDevice) =

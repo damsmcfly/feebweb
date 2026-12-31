@@ -216,6 +216,34 @@ class CoreTest {
         assertTrue(queue.isEmpty())
     }
 
+    @Test fun folderPictures() {
+        fun best(vararg names: String) = Parse.folderImage(org.json.JSONArray(names.map { org.json.JSONObject().put("name", it).put("path", it).put("type", "F") }))
+        assertEquals("Folder.JPG", best("a.jpg", "Front.png", "Folder.JPG", "01.flac"))
+        assertEquals("cover.png", best("folder.jpg", "cover.png"))
+        assertEquals("Album - Front.jpg", best("Album - Back.jpg", "Album - Front.jpg"))
+        assertEquals("back.jpg", best("z.jpg", "back.jpg", "._cover.jpg", "cover.txt"))
+        assertNull(best("01.flac"))
+
+        val root = "\\\\NAS\\Musique"
+        val prefix = FolderSetup.prefix(root)
+        assertEquals(prefix, FolderSetup.prefix(root + "\\"))
+        val file = root + "\\Été & co\\100% #1\\cover.jpg"
+        val url = "$prefix/%C3%89t%C3%A9%20%26%20co/100%25%20%231/cover.jpg"
+        assertEquals(url, FolderSetup.url(root, file, "\\"))
+        assertEquals("${FolderSetup.prefix("/m")}/a%5Cb/c.jpg", FolderSetup.url("/m/", "/m/a\\b/c.jpg", "/"))
+        assertNull(FolderSetup.url("/m", "/music/c.jpg", "/"))
+        val mappings = org.json.JSONObject(FolderSetup.config(listOf(root, "D:\\"))).getJSONObject("urlMappings")
+        assertEquals(root, mappings.getString("/$prefix"))
+        assertEquals(2, mappings.length())
+
+        reply("GET /api/browser/entries", """{"pathSeparator":"\\","entries":[{"name":"cover.jpg","type":"F","path":${org.json.JSONObject.quote(file)}}]}""")
+        try { client().folderArtwork(root, root + "\\Été & co\\100% #1"); fail() } catch (e: NotServedException) { }
+        replies["GET /$url"] = Reply(200, "image/jpeg", byteArrayOf(1, 2))
+        assertArrayEquals(byteArrayOf(1, 2), client().folderArtwork(root, root + "\\Été & co\\100% #1"))
+        reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[]}""")
+        assertNull(client().folderArtwork("/m", "/m/x"))
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

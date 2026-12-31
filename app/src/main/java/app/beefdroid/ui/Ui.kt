@@ -240,6 +240,14 @@ fun Activity.choose(title: String, names: List<String>, selected: Int, chosen: (
         .show()
 }
 
+fun Activity.explain(title: Int, message: String, action: Int, chosen: () -> Unit) {
+    if (!usable) return
+    AlertDialog.Builder(this).setTitle(title).setMessage(message)
+        .setPositiveButton(action) { _, _ -> chosen() }
+        .setNegativeButton(R.string.close, null)
+        .show()
+}
+
 fun Activity.confirm(message: String, action: Int, confirmed: () -> Unit) {
     if (!usable) return
     AlertDialog.Builder(this).setMessage(message)
