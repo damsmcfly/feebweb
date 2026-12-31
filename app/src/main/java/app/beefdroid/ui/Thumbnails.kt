@@ -18,6 +18,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import kotlin.math.abs
 
 /**
  * Small covers for track lists and folders. Main thread only.
@@ -101,8 +102,8 @@ object Thumbnails {
         disk.execute {
             for (folder in root.listFiles().orEmpty()) if (folder.name.startsWith(FOLDERS)) {
                 val files = folder.listFiles().orEmpty()
-                // Version 1.12 remembered folders without a picture
-                files.filter { it.length() == 0L }.forEach { it.delete() }
+                // Earlier versions kept black pictures. As files they are very small.
+                for (file in files) if (file.length() < 2_500 && BitmapFactory.decodeFile(file.path)?.let(::isBlank) != false) file.delete()
                 if (files.size > MAX_FOLDERS) files.sortedBy { it.lastModified() }.take(files.size / 2).forEach { it.delete() }
             }
         }
@@ -297,8 +298,18 @@ object Thumbnails {
 
     private fun folderRequest(key: String, root: FsEntry, folder: FsEntry) =
         request(key, File(pictureFolderOf(Player.server?.url), nameOf(key)), true) { c ->
-            c.folderArtwork(root.path, folder.path) { Player.decode(it, size) }
+            c.folderArtwork(root.path, folder.path) { bytes -> Player.decode(bytes, size)?.takeUnless(::isBlank) }
         }
+
+    /** Only one color all over: a leftover file rather than a cover. */
+    private fun isBlank(bitmap: Bitmap): Boolean {
+        val first = bitmap.getPixel(0, 0)
+        for (x in 0 until bitmap.width step 3) for (y in 0 until bitmap.height step 3) {
+            val pixel = bitmap.getPixel(x, y)
+            for (shift in intArrayOf(0, 8, 16)) if (abs((pixel shr shift and 0xFF) - (first shr shift and 0xFF)) > 6) return false
+        }
+        return true
+    }
 
     /** Tries again, in case the computer has been set up for folders now. */
     fun retryFolders() {

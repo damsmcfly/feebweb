@@ -255,35 +255,81 @@ class BeefwebClient(val server: Server) {
         Parse.entries(getJson("api/browser/entries", listOf("path" to path)).optJSONArray("entries"))
 
     /**
-     * The picture inside a folder, or null if it has none. Tries another one if [decode] can't read the first.
+     * The picture which represents a folder, or null if there is none: a file inside it, or the one in the tags of
+     * its songs, or else the same in its subfolders. Tries another one if [decode] can't use the first.
      * Beefweb can list all files, but only serves those in folders which its configuration maps to a URL; see
      * [FolderSetup].
      */
     fun <T : Any> folderArtwork(root: String, folder: String, decode: (ByteArray) -> T?): T? {
-        val answer = getJson("api/browser/entries", listOf("path" to folder))
-        val separator = answer.optString("pathSeparator", "/")
-        val entries = answer.optJSONArray("entries")
-        // Beefweb doesn't report errors here. A drive which is waking up looks like an empty folder.
-        if (entries == null || entries.length() == 0) throw IOException("$folder: the list of files is empty")
-        var pictures = Parse.folderPictures(entries)
-        if (pictures.isEmpty()) for (sub in Parse.subfolders(entries).take(3)) {
-            pictures = Parse.folderPictures(getJson("api/browser/entries", listOf("path" to sub)).optJSONArray("entries"))
-            if (pictures.isNotEmpty()) break
-        }
-        if (pictures.isEmpty()) return null
+        val search = FolderSearch(root, decode)
+        search.run(folder, 1)?.let { return it }
+        if (search.problem.isEmpty()) return null
+        throw if (search.temporary) IOException(search.problem)
+        else if (search.served) UnreadableException(search.problem)
+        else NotServedException(search.problem)
+    }
+
+    private inner class FolderSearch<T : Any>(val root: String, val decode: (ByteArray) -> T?) {
         var problem = ""
         var served = false
         var temporary = false
-        for (picture in pictures.take(3)) {
-            val url = FolderSetup.url(root, picture.path, separator) ?: throw NotServedException(picture.path)
-            val bytes = try { image(url) } catch (e: TooBigException) { served = true; problem = "${picture.path}: too big"; continue }
-            catch (e: ApiException) { temporary = true; problem = "${picture.path}: ${e.message} (${e.status})"; continue }
-            if (bytes == null) { problem = "${picture.path}: not found"; continue }
-            served = true
-            decode(bytes)?.let { return it }
-            problem = "${picture.path}: not a readable picture"
+
+        fun run(folder: String, depth: Int): T? {
+            val answer = getJson("api/browser/entries", listOf("path" to folder))
+            val separator = answer.optString("pathSeparator", "/")
+            val entries = answer.optJSONArray("entries")
+            if (entries == null || entries.length() == 0) {
+                // Beefweb doesn't report errors here. A drive which is waking up looks like an empty folder.
+                if (depth > 0) throw IOException("$folder: the list of files is empty")
+                return null
+            }
+            val pictures = Parse.folderPictures(entries)
+            val songs = Parse.songs(entries)
+            // The tags may hold a smaller version, and their first bytes tell its size
+            val size = pictures.firstOrNull()?.size ?: 0
+            if (size >= Parse.BIG_PICTURE && songs.isNotEmpty())
+                attempt(songs[0], separator) { embedded(it, (size / 3).toInt().coerceAtMost(MAX_ARTWORK)) }?.let { return it }
+            for (picture in pictures.take(3)) attempt(picture, separator, ::image)?.let { return it }
+            for (song in songs.take(1 + depth)) attempt(song, separator) { embedded(it, MAX_ARTWORK) }?.let { return it }
+            if (depth > 0) for (sub in Parse.subfolders(entries).take(3)) run(sub, depth - 1)?.let { return it }
+            return null
         }
-        throw if (temporary) IOException(problem) else if (served) UnreadableException(problem) else NotServedException(problem)
+
+        private fun attempt(file: Parse.Picture, separator: String, load: (String) -> ByteArray?): T? {
+            val url = FolderSetup.url(root, file.path, separator) ?: throw NotServedException(file.path)
+            try {
+                val bytes = load(url)
+                if (bytes == null) { problem = "${file.path}: not found"; return null }
+                served = true
+                // A song without a picture
+                if (bytes.isEmpty()) return null
+                decode(bytes)?.let { return it }
+                problem = "${file.path}: not a usable picture"
+            } catch (e: TooBigException) {
+                served = true
+                problem = "${file.path}: too big"
+            } catch (e: ApiException) {
+                temporary = true
+                problem = "${file.path}: ${e.message} (${e.status})"
+            }
+            return null
+        }
+    }
+
+    /** The picture in the tags of a song. Empty if it has none, or only one bigger than [limit]; null if there is no such file. */
+    private fun embedded(path: String, limit: Int): ByteArray? {
+        val c = open(path)
+        // Compressing the song would be a waste of time
+        c.setRequestProperty("Accept-Encoding", "identity")
+        try {
+            checkStatus(c)
+            return EmbeddedPicture.find(c.inputStream.buffered(32 * 1024), limit) ?: ByteArray(0)
+        } catch (e: ApiException) {
+            if (e.status == 404) return null else throw e
+        } finally {
+            // Ends the download, usually long before the music begins
+            c.disconnect()
+        }
     }
 
     /** Goes through the same steps as [folderArtwork] and reports what happens. [describe] says what a picture is. */
@@ -296,14 +342,16 @@ class BeefwebClient(val server: Server) {
         val pictures = Parse.folderPictures(entries)
         report.append("\nPictures among them: ${pictures.size}")
         if (pictures.isEmpty()) report.append("\n\n").append(names.take(25).joinToString("\n"))
-        for (picture in pictures.take(3)) {
+        val songs = Parse.songs(entries)
+        report.append("\nSongs which may contain one: ${songs.size}")
+        for (picture in pictures.take(3) + songs.take(2)) {
             report.append("\n\n${picture.name} (${picture.size / 1000} KB, path of ${picture.path.length} characters)\n")
             val url = FolderSetup.url(root, picture.path, answer.optString("pathSeparator", "/"))
             val start = System.nanoTime()
             report.append(
                 try {
                     if (url == null) "Not inside $root"
-                    else image(url)?.let { "${describe(it)}, ${(System.nanoTime() - start) / 1_000_000} ms" } ?: "Beefweb can't open this file (404)"
+                    else (if (picture in songs) embedded(url, MAX_ARTWORK) else image(url))?.let { "${if (it.isEmpty()) "No picture in its tags" else describe(it)}, ${(System.nanoTime() - start) / 1_000_000} ms" } ?: "Beefweb can't open this file (404)"
                 } catch (e: Exception) {
                     "${e.javaClass.simpleName}: ${e.message}"
                 }

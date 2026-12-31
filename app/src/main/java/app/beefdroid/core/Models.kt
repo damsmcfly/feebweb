@@ -268,12 +268,16 @@ internal object Parse {
             val exact = COVER_NAMES.indexOf(base)
             if (exact >= 0) return exact
             val part = COVER_NAMES.indexOfFirst { it in base }
-            return COVER_NAMES.size * (if (part >= 0) 1 else 2) + part.coerceAtLeast(0)
+            if (part >= 0) return COVER_NAMES.size + part
+            // Rather anything else than the back or a photo of the disc
+            return COVER_NAMES.size * if (NOT_FRONT.any { it in base }) 3 else 2
         }
         val sorted = list(a) { it }
             .filter { it.optString("type") != "D" }
             .map { Picture(it.optString("name"), it.optString("path"), it.optLong("size")) }
             .filter { !it.name.startsWith(".") && it.name.substringAfterLast('.', "").lowercase() in IMAGES }
+            // Such as the empty AlbumArtSmall.jpg of Windows Media Player
+            .filter { it.size >= TINY_PICTURE || it.size <= 0L && !a!!.hasSizes() }
             .sortedWith(compareBy<Picture> { rank(it.name) }.thenBy { it.name.lowercase() })
         val best = sorted.firstOrNull() ?: return sorted
         if (best.size < BIG_PICTURE) return sorted
@@ -281,11 +285,21 @@ internal object Parse {
         return if (smaller == null) sorted else listOf(smaller) + (sorted - smaller)
     }
 
+    private fun JSONArray.hasSizes() = (0 until length()).any { getJSONObject(it).optLong("size", 0) > 0 }
+
+    /** Songs which can contain a picture that [EmbeddedPicture] understands. */
+    fun songs(a: JSONArray?): List<Picture> = list(a) { it }
+        .filter { it.optString("type") != "D" && it.optString("name").substringAfterLast('.', "").lowercase() in WITH_PICTURE }
+        .map { Picture(it.optString("name"), it.optString("path"), it.optLong("size")) }
+        .filter { !it.name.startsWith(".") }
+        .sortedBy { it.name.lowercase() }
+
     /** Subfolders to search if a folder has no picture itself: those for artwork, then the others, such as discs. */
     fun subfolders(a: JSONArray?): List<String> {
         val names = listOf("cover", "art", "scan", "front", "image")
         return list(a) { FsEntry(it.optString("name"), it.optString("path"), it.optString("type") == "D") }
-            .filter { it.isDirectory && !it.name.startsWith(".") }
+            // Those with @ and # belong to the NAS
+            .filter { it.isDirectory && it.name.firstOrNull() !in listOf('.', '@', '#', '$') }
             .sortedWith(compareBy<FsEntry> { e -> names.none { it in e.name.lowercase() } }.thenBy { it.name.lowercase() })
             .map { it.path }
     }
@@ -304,7 +318,10 @@ internal object Parse {
 
     const val LEGACY_MODE = "\u0000playbackMode"
 
-    private const val BIG_PICTURE = 600_000L
+    const val BIG_PICTURE = 600_000L
+    private const val TINY_PICTURE = 1_500L
+    private val WITH_PICTURE = setOf("mp3", "flac", "m4a", "m4b", "mp4", "ogg", "oga", "opus")
+    private val NOT_FRONT = listOf("back", "cd", "disc", "disk", "inlay", "inside", "tray", "matrix", "label", "small")
     private val COVER_NAMES = listOf("cover", "folder", "front")
     private val IMAGES = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 

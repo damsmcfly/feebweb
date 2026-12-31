@@ -221,7 +221,8 @@ class CoreTest {
         assertEquals("Folder.JPG", best("a.jpg", "Front.png", "Folder.JPG", "01.flac"))
         assertEquals("cover.png", best("folder.jpg", "cover.png"))
         assertEquals("Album - Front.jpg", best("Album - Back.jpg", "Album - Front.jpg"))
-        assertEquals("back.jpg", best("z.jpg", "back.jpg", "._cover.jpg", "cover.txt"))
+        assertEquals("z.jpg", best("z.jpg", "back.jpg", "._cover.jpg", "cover.txt"))
+        assertEquals("back.jpg", best("back.jpg"))
         assertNull(best("01.flac"))
 
         val root = "\\\\NAS\\Musique"
@@ -242,16 +243,16 @@ class CoreTest {
         assertArrayEquals(byteArrayOf(1, 2), client().folderArtwork(root, root + "\\Été & co\\100% #1") { it })
         reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[]}""")
         try { client().folderArtwork("/m", "/m/x") { it }; fail() } catch (e: IOException) { assertTrue("empty" in e.message!!) }
-        reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[{"name":"1.mp3","path":"/m/x/1.mp3","type":"F"}]}""")
+        reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[{"name":"1.wav","path":"/m/x/1.wav","type":"F"}]}""")
         assertNull(client().folderArtwork("/m", "/m/x") { it })
-        assertTrue("1.mp3" in client().explainFolder("/m", "/m/x") { "" })
+        assertTrue("1.wav" in client().explainFolder("/m", "/m/x") { "" })
     }
 
     @Test fun folderPictureFallbacks() {
-        fun file(path: String, size: Int = 10, type: String = "F") = """{"name":"${path.substringAfterLast('/')}","path":"$path","type":"$type","size":$size}"""
+        fun file(path: String, size: Int = 10_000, type: String = "F") = """{"name":"${path.substringAfterLast('/')}","path":"$path","type":"$type","size":$size}"""
         fun parse(vararg files: String) = Parse.folderPictures(org.json.JSONArray(files.joinToString(",", "[", "]"))).map { it.name }
         // A small folder.jpg instead of a huge cover.png, but not a small back.jpg
-        assertEquals("folder.jpg", parse(file("/cover.png", 9_000_000), file("/folder.jpg", 200_000), file("/back.jpg", 1000)).first())
+        assertEquals("folder.jpg", parse(file("/cover.png", 9_000_000), file("/folder.jpg", 200_000), file("/back.jpg", 2000)).first())
         assertEquals("cover.png", parse(file("/cover.png", 9_000_000), file("/folder.jpg", 8_000_000), file("/back.jpg", 1000)).first())
         // Unreadable, not found, fine
         reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[${file("/m/a/cover.jpg")},${file("/m/a/folder.jpg")},${file("/m/a/x.jpg")}]}""")
@@ -261,7 +262,7 @@ class CoreTest {
         fun decode(b: ByteArray) = b[0].toInt().takeIf { it > 0 }
         assertEquals(7, client().folderArtwork("/m", "/m/a", ::decode))
         val report = client().explainFolder("/m", "/m/a") { "size ${it.size}" }
-        assertTrue(report, "cover.jpg (0 KB, path of 14 characters)\nsize 1" in report && "folder.jpg (0 KB, path of 15 characters)\nBeefweb can't open" in report)
+        assertTrue(report, "cover.jpg (10 KB, path of 14 characters)\nsize 1" in report && "folder.jpg (10 KB, path of 15 characters)\nBeefweb can't open" in report)
         // A server error on the first one
         replies[base + "cover.jpg"] = Reply(500, "text/plain", ByteArray(0))
         assertEquals(7, client().folderArtwork("/m", "/m/a", ::decode))
@@ -275,6 +276,63 @@ class CoreTest {
         }
         replies["GET /" + FolderSetup.prefix("/m") + "/b/Scans/1.jpg"] = Reply(200, "image/jpeg", byteArrayOf(5))
         assertEquals(5, client().folderArtwork("/m", "/m/b", ::decode))
+    }
+
+    @Test fun picturesInTags() {
+        fun be(n: Int) = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())
+        fun safe(n: Int) = byteArrayOf((n shr 21 and 127).toByte(), (n shr 14 and 127).toByte(), (n shr 7 and 127).toByte(), (n and 127).toByte())
+        val front = ByteArray(400) { (it * 7).toByte() }
+        val icon = ByteArray(20) { 1 }
+        val music = ByteArray(5000) { 0x55 }
+        fun apic(type: Int, data: ByteArray) = "\u0000image/png\u0000".toByteArray() + type.toByte() + "x\u0000".toByteArray() + data
+        fun frame(name: String, data: ByteArray, plain: Boolean) = name.toByteArray() + (if (plain) be(data.size) else safe(data.size)) + ByteArray(2) + data
+        fun id3(version: Int, body: ByteArray) = "ID3".toByteArray() + byteArrayOf(version.toByte(), 0, 0) + safe(body.size) + body + music
+        fun find(file: ByteArray, limit: Int = 100_000) = EmbeddedPicture.find(file.inputStream(), limit)
+        for ((version, plain) in listOf(3 to true, 4 to false, 4 to true)) {
+            val body = frame("TIT2", ByteArray(200) { 65 }, plain) + frame("APIC", apic(1, icon), plain) + frame("APIC", apic(3, front), plain) + ByteArray(50)
+            assertArrayEquals("$version $plain", front, find(id3(version, body)))
+        }
+        assertNull(find(id3(3, frame("TIT2", ByteArray(20) { 65 }, true) + ByteArray(50))))
+        assertNull(find(id3(3, frame("APIC", apic(3, front), true)), limit = 300))
+
+        fun block(type: Int, data: ByteArray, last: Boolean = false) = byteArrayOf((type or if (last) 128 else 0).toByte()) + be(data.size).drop(1) + data
+        val picture = be(3) + be(9) + "image/png".toByteArray() + be(0) + ByteArray(16) + be(front.size) + front
+        assertArrayEquals(front, find("fLaC".toByteArray() + block(0, ByteArray(34)) + block(6, picture) + block(1, ByteArray(9), true) + music))
+        assertNull(find("fLaC".toByteArray() + block(0, ByteArray(34), true) + music))
+
+        fun atom(name: String, data: ByteArray) = be(data.size + 8) + name.toByteArray() + data
+        val moov = atom("moov", atom("mvhd", ByteArray(9)) + atom("udta", atom("meta", be(0) + atom("hdlr", ByteArray(5)) + atom("ilst", atom("covr", atom("data", ByteArray(8) + front))))))
+        assertArrayEquals(front, find(atom("ftyp", ByteArray(12)) + moov + atom("mdat", music)))
+        assertNull(find(atom("ftyp", ByteArray(12)) + atom("mdat", music) + moov))
+        // Nonsense must not crash
+        for (n in 0..60) find("ID3".toByteArray() + byteArrayOf(3, 0, 0) + safe(5000) + front.drop(n))
+        for (n in 0..60) find("fLaC".toByteArray() + front.drop(n))
+        assertNull(find(ByteArray(3)))
+    }
+
+    @Test fun tagsInsteadOfFiles() {
+        fun file(path: String, size: Int) = """{"name":"${path.substringAfterLast('/')}","path":"$path","type":"F","size":$size}"""
+        fun song(data: ByteArray): ByteArray {
+            val p = byteArrayOf(0, 0, 0, 3) + ByteArray(8) + ByteArray(16) + byteArrayOf(0, 0, (data.size shr 8).toByte(), data.size.toByte()) + data
+            return "fLaC".toByteArray() + byteArrayOf(0x86.toByte(), 0, (p.size shr 8).toByte(), p.size.toByte()) + p + ByteArray(100_000)
+        }
+        val base = "GET /" + FolderSetup.prefix("/m") + "/a/"
+        replies[base + "1.flac"] = Reply(200, "audio/flac", song(ByteArray(3000) { 9 }))
+        replies[base + "cover.jpg"] = Reply(200, "image/jpeg", ByteArray(10) { 4 })
+        fun result() = client().folderArtwork("/m", "/m/a") { it[0].toInt() }
+        // Only the empty file of Windows Media Player
+        reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[${file("/m/a/AlbumArtSmall.jpg", 600)},${file("/m/a/1.flac", 9_000_000)}]}""")
+        assertEquals(9, result())
+        assertTrue(requests.none { "AlbumArt" in it })
+        // A small file is taken at once, and a big one only if the tags have nothing smaller
+        reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[${file("/m/a/cover.jpg", 100_000)},${file("/m/a/1.flac", 9_000_000)}]}""")
+        requests.clear()
+        assertEquals(4, result())
+        assertTrue(requests.none { "flac" in it })
+        reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[${file("/m/a/cover.jpg", 5_000_000)},${file("/m/a/1.flac", 9_000_000)}]}""")
+        assertEquals(9, result())
+        replies[base + "1.flac"] = Reply(200, "audio/flac", "fLaC".toByteArray() + byteArrayOf(0x80.toByte(), 0, 0, 0))
+        assertEquals(4, result())
     }
 
     @Test fun serverNames() {
