@@ -92,7 +92,7 @@ class MainActivity : Activity(), Player.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        theme.applyStyle(Settings.accent.style, true)
+        theme.applyStyle(Settings.accentStyle(this), true)
         playingScreen = PlayingScreen(this)
         playlistsScreen = PlaylistsScreen(this)
         mediaScreen = MediaScreen(this)

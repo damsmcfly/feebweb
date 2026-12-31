@@ -5,12 +5,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
+import app.beefdroid.core.Colors
 import app.beefdroid.core.ReturnPoint
+import app.beefdroid.ui.MARGIN
 import app.beefdroid.ui.MediaScreen
 
 /** How the app looks and behaves. The computers to connect to are kept by [Player]. */
 object Settings {
-    /** Every accent is a theme overlay, so that dialogs and text fields follow it too. */
+    /** Every accent but [CUSTOM] is a theme overlay, so that dialogs and text fields follow it too. */
     enum class Accent(val style: Int, val color: Int, val title: Int) {
         RED(R.style.Accent_Red, R.color.accent_red, R.string.red),
         ORANGE(R.style.Accent_Orange, R.color.accent_orange, R.string.orange),
@@ -20,11 +22,16 @@ object Settings {
         BLUE(R.style.Accent_Blue, R.color.accent_blue, R.string.blue),
         PURPLE(R.style.Accent_Purple, R.color.accent_purple, R.string.purple),
         PINK(R.style.Accent_Pink, R.color.accent_pink, R.string.pink),
-        WALLPAPER(R.style.Accent_Wallpaper, R.color.accent_wallpaper, R.string.wallpaper);
+        WALLPAPER(R.style.Accent_Wallpaper, R.color.accent_wallpaper, R.string.wallpaper),
+        CUSTOM(0, 0, R.string.custom);
 
         companion object {
             /** Android only shares the wallpaper's colors since version 12. */
             val available get() = values().filter { it != WALLPAPER || Build.VERSION.SDK_INT >= 31 }
+            private val fixed = values().filter { it != WALLPAPER && it != CUSTOM }
+
+            /** Themes can't have any color, so the few things we can't color ourselves get the most similar one. */
+            fun similar(context: Context, color: Int) = fixed[Colors.nearest(color, fixed.map { context.getColor(it.color) })]
         }
     }
 
@@ -70,6 +77,22 @@ object Settings {
     var accent: Accent
         get() = Accent.available.find { it.name == prefs.getString("accent", null) } ?: Accent.RED
         set(value) = prefs.edit().putString("accent", value.name).apply()
+
+    /** The color for [Accent.CUSTOM], as chosen; null if there never was one. */
+    var customAccent: Int?
+        get() = if (prefs.contains("custom_accent")) prefs.getInt("custom_accent", 0) else null
+        set(value) = prefs.edit().putInt("custom_accent", value ?: 0).apply()
+
+    fun accentStyle(context: Context): Int {
+        val custom = customAccent
+        return if (accent == Accent.CUSTOM && custom != null) Accent.similar(context, custom).style
+            else accent.style.takeIf { it != 0 } ?: Accent.RED.style
+    }
+
+    /** Space around the artwork on the Playing tab, in dp. */
+    var artworkPadding: Int
+        get() = prefs.getInt("artwork_padding", 0).coerceIn(0, MARGIN)
+        set(value) = prefs.edit().putInt("artwork_padding", value).apply()
 
     /** Start on the tab which was open last, instead of always on [startTab]. */
     var resumeTab: Boolean

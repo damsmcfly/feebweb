@@ -130,6 +130,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 put(artwork, FILL)
                 heading(R.string.corners)
                 corners(this)
+                heading(R.string.artwork_padding)
+                padding(this)
             }
             Section.APPEARANCE -> {
                 heading(R.string.theme)
@@ -158,6 +160,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         row.bind(context.getString(title), if (help == 0) "" else context.getString(help))
         row.background = context.rowBackground()
         control.isClickable = false
+        control.tintIfCustom()
         control.isFocusable = false
         row.put(control)
         row.setOnClickListener { tapped(); refreshOptions() }
@@ -210,9 +213,13 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
             for (accent in line) put(c.column {
                 gravity = Gravity.CENTER
                 val selected = accent == Settings.accent
-                val color = c.getColor(accent.color)
-                val dot = c.icon(R.drawable.ic_check).apply {
-                    imageTintList = ColorStateList.valueOf(if (selected) contrasting(color) else 0)
+                val custom = accent == Settings.Accent.CUSTOM
+                val color = when {
+                    !custom -> c.getColor(accent.color)
+                    else -> Settings.customAccent ?: c.color(R.color.text_faint)
+                }
+                val dot = c.icon(if (selected || !custom) R.drawable.ic_check else R.drawable.ic_palette).apply {
+                    imageTintList = ColorStateList.valueOf(if (selected || custom) contrasting(color) else 0)
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
                 }
                 put(dot, 40, 40)
@@ -222,7 +229,11 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 isSelected = selected
                 background = c.rowBackground()
                 setOnClickListener {
-                    if (accent != Settings.accent) {
+                    if (custom) c.pickColor(R.string.accent, Settings.customAccent ?: c.color(R.color.accent)) {
+                        Settings.customAccent = it
+                        Settings.accent = accent
+                        c.recreate()
+                    } else if (accent != Settings.accent) {
                         Settings.accent = accent
                         c.recreate()
                     }
@@ -253,6 +264,32 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 put(cornersText).setPadding(c.dp(16), 0, 0, 0)
             }, 0, WRAP, 1f)
         }, FILL)
+    }
+
+    private fun padding(parent: LinearLayout) {
+        val c = activity
+        val text = c.label(13f, R.color.text_dim)
+        fun show() {
+            text.text = when (val padding = Settings.artworkPadding) {
+                0 -> c.getString(R.string.padding_none)
+                MARGIN -> c.getString(R.string.padding_full)
+                else -> "${padding * 100 / MARGIN} %"
+            }
+        }
+        show()
+        parent.put(c.slider(R.string.artwork_padding, MARGIN).apply {
+            progress = Settings.artworkPadding
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    Settings.artworkPadding = progress
+                    show()
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) {}
+            })
+        }, FILL)
+        parent.put(text, FILL).setPadding(c.dp(MARGIN), 0, c.dp(MARGIN), 0)
     }
 
     private fun showCorners() {

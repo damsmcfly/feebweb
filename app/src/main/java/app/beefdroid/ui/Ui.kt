@@ -13,20 +13,27 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import app.beefdroid.R
+import app.beefdroid.Settings
+import app.beefdroid.core.Colors
 
 const val FILL = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -40,7 +47,7 @@ fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density + 0.
 
 /** A color of the app; the accent depends on the settings. */
 fun Context.color(resource: Int): Int = when (resource) {
-    R.color.accent -> {
+    R.color.accent -> customAccent() ?: run {
         val value = TypedValue()
         theme.resolveAttribute(android.R.attr.colorAccent, value, true)
         if (value.resourceId != 0) getColor(value.resourceId) else value.data
@@ -48,6 +55,10 @@ fun Context.color(resource: Int): Int = when (resource) {
     R.color.on_accent -> contrasting(color(R.color.accent))
     else -> getColor(resource)
 }
+
+/** The user's own accent color, if that is chosen. */
+private fun Context.customAccent(): Int? =
+    if (Settings.accent == Settings.Accent.CUSTOM) Settings.customAccent?.let { Colors.readable(it, getColor(R.color.background)) } else null
 
 /** White or nearly black, whichever is readable on [background]. */
 fun contrasting(background: Int): Int = if (Color.luminance(background) < 0.183f) Color.WHITE else 0xFF1C1210.toInt()
@@ -137,7 +148,28 @@ fun Context.slider(description: Int, steps: Int) = SeekBar(this).apply {
     max = steps
     contentDescription = getString(description)
     minimumHeight = dp(40)
+    context.customAccent()?.let { tint(it) }
 }
+
+fun SeekBar.tint(color: Int) {
+    val colors = states(android.R.attr.state_enabled, color, context.color(R.color.text_faint))
+    progressTintList = colors
+    thumbTintList = colors
+}
+
+/** Android colors these by the theme, which can't be done with the user's own color. */
+fun CompoundButton.tintIfCustom() {
+    val accent = context.customAccent() ?: return
+    val checked = android.R.attr.state_checked
+    if (this is Switch) {
+        thumbTintList = states(checked, accent, context.color(R.color.text_dim))
+        trackTintList = states(checked, accent and 0xFFFFFF or (0x80 shl 24), context.color(R.color.text_faint))
+    } else {
+        buttonTintList = states(checked, accent, context.color(R.color.text_dim))
+    }
+}
+
+private fun states(state: Int, on: Int, off: Int) = ColorStateList(arrayOf(intArrayOf(state), intArrayOf()), intArrayOf(on, off))
 
 /** A small rounded badge, 28 dp high in a view of 40 dp, which leaves enough room for a finger. Set the padding afterwards. */
 fun Context.badge() = InsetDrawable(ripple(rounded(R.color.surface, 8), 8), 0, dp(6), 0, dp(6))
@@ -239,11 +271,16 @@ class EmptyView(context: Context) : LinearLayout(context) {
 
 private val Activity.usable get() = !isFinishing && !isDestroyed
 
+private fun AlertDialog.tintIfCustom() {
+    val accent = context.customAccent() ?: return
+    for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) getButton(which)?.setTextColor(accent)
+}
+
 fun Activity.menu(title: String, vararg items: Pair<Int, () -> Unit>) {
     if (!usable) return
     AlertDialog.Builder(this).setTitle(title)
         .setItems(items.map { getString(it.first) }.toTypedArray<CharSequence>()) { _, i -> items[i].second() }
-        .show()
+        .show().tintIfCustom()
 }
 
 fun Activity.choose(title: String, names: List<String>, selected: Int, chosen: (Int) -> Unit) {
@@ -251,7 +288,7 @@ fun Activity.choose(title: String, names: List<String>, selected: Int, chosen: (
     AlertDialog.Builder(this).setTitle(title)
         .setSingleChoiceItems(names.toTypedArray<CharSequence>(), selected) { d, i -> d.dismiss(); chosen(i) }
         .setNegativeButton(R.string.cancel, null)
-        .show()
+        .show().tintIfCustom()
 }
 
 fun Activity.share(text: String) =
@@ -262,7 +299,7 @@ fun Activity.explain(title: Int, message: String, action: Int, chosen: () -> Uni
     AlertDialog.Builder(this).setTitle(title).setMessage(message)
         .setPositiveButton(action) { _, _ -> chosen() }
         .setNegativeButton(R.string.close, null)
-        .show()
+        .show().tintIfCustom()
 }
 
 fun Activity.confirm(message: String, action: Int, confirmed: () -> Unit) {
@@ -270,7 +307,7 @@ fun Activity.confirm(message: String, action: Int, confirmed: () -> Unit) {
     AlertDialog.Builder(this).setMessage(message)
         .setPositiveButton(action) { _, _ -> confirmed() }
         .setNegativeButton(R.string.cancel, null)
-        .show()
+        .show().tintIfCustom()
 }
 
 fun Activity.ask(title: Int, initial: String, hint: Int, allowEmpty: Boolean = false, done: (String) -> Unit) {
@@ -287,5 +324,61 @@ fun Activity.ask(title: Int, initial: String, hint: Int, allowEmpty: Boolean = f
             if (text.isNotEmpty() || allowEmpty) done(text)
         }
         .setNegativeButton(R.string.cancel, null)
-        .show()
+        .show().tintIfCustom()
+}
+
+/** Sliders for red, green and blue, and a field for the code of the color. */
+fun Activity.pickColor(title: Int, initial: Int, done: (Int) -> Unit) {
+    if (!usable) return
+    var color = initial
+    var updating = false
+    val sample = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
+    val code = input(R.string.color_code, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+    val sliders = listOf(R.string.red to 0xFFE53935, R.string.green to 0xFF43A047, R.string.blue to 0xFF1E88E5)
+        .map { (name, tint) -> slider(name, 255).apply { tint(tint.toInt()) } }
+    val values = sliders.map { label(13f, R.color.text_dim).apply { gravity = Gravity.END; fontFeatureSettings = "tnum" } }
+
+    fun show(value: Int, typed: Boolean = false) {
+        color = value
+        updating = true
+        sample.setColor(value)
+        Colors.parts(value).forEachIndexed { i, part ->
+            sliders[i].progress = part
+            values[i].text = part.toString()
+        }
+        // The cursor would jump while typing
+        if (!typed) code.setText(Colors.format(value))
+        updating = false
+    }
+
+    for (slider in sliders) slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+            if (!updating) show(Colors.of(sliders[0].progress, sliders[1].progress, sliders[2].progress))
+        }
+        override fun onStartTrackingTouch(bar: SeekBar) {}
+        override fun onStopTrackingTouch(bar: SeekBar) {}
+    })
+    code.addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        override fun afterTextChanged(s: Editable?) {
+            if (!updating) Colors.parse(s.toString())?.let { show(it, typed = true) }
+        }
+    })
+    show(initial)
+    val content = column {
+        setPadding(dp(20), dp(12), dp(20), 0)
+        put(row {
+            put(View(context).apply { background = sample }, 0, 52, 1f)
+            put(View(context), 12, 1)
+            put(code, 0, 52, 1f)
+        }, FILL)
+        put(View(context), FILL, 8)
+        sliders.forEachIndexed { i, slider -> put(row { put(slider, 0, 44, 1f); put(values[i], 32) }, FILL) }
+        put(label(13f, R.color.text_dim, lines = 4).apply { setText(R.string.color_help) }, FILL).setPadding(0, dp(8), 0, 0)
+    }
+    AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(content) })
+        .setPositiveButton(R.string.ok) { _, _ -> done(color) }
+        .setNegativeButton(R.string.cancel, null)
+        .show().tintIfCustom()
 }

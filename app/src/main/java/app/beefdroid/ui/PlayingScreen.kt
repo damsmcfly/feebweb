@@ -15,6 +15,7 @@ import android.widget.TextView
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
+import app.beefdroid.Settings
 import app.beefdroid.core.Playback
 import app.beefdroid.core.PlayerOption
 import app.beefdroid.core.formatTime
@@ -146,6 +147,8 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
     override fun show() {
         update(Player.Change.PLAYER)
         update(Player.Change.ARTWORK)
+        val space = activity.dp(Settings.artworkPadding)
+        coverFrame.setPadding(space, space, space, space)
         cover.invalidateOutline()
         info.invalidateOutline()
     }

@@ -402,6 +402,22 @@ class CoreTest {
         assertEquals(6, alphabet(many, false).size)
     }
 
+    @Test fun customColors() {
+        val dark = Colors.parse("171210")!!
+        val light = Colors.parse("#FBF6F3")!!
+        assertEquals(0xFF12ABEF.toInt(), Colors.parse(" #12abEF "))
+        for (bad in listOf("", "#12", "#12345G", "+12345", "1234567")) assertNull(bad, Colors.parse(bad))
+        assertEquals("#00AB0F", Colors.format(Colors.of(0, 0xAB, 0x0F)))
+        assertEquals(21.0, Colors.contrast(Colors.of(0, 0, 0), Colors.of(255, 255, 255)), 0.01)
+        // Fine as it is
+        assertEquals(Colors.of(255, 0, 0), Colors.readable(Colors.of(255, 0, 0), dark))
+        for (background in listOf(dark, light)) for (r in 0..255 step 51) for (g in 0..255 step 51) for (b in 0..255 step 51)
+            assertTrue(Colors.contrast(Colors.readable(Colors.of(r, g, b), background), background) >= 3)
+        val fixed = listOf("B0392B", "2F7132", "1F5FB0").map { Colors.parse(it)!! }
+        assertEquals(0, Colors.nearest(Colors.of(255, 0, 40), fixed))
+        assertEquals(2, Colors.nearest(Colors.of(0, 90, 255), fixed))
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))
