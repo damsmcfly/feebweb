@@ -43,13 +43,13 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     enum class Section(val icon: Int, val title: Int, val help: Int) {
         PLAYER(R.drawable.ic_computer, R.string.player, R.string.player_help),
-        STARTUP(R.drawable.ic_home, R.string.startup, R.string.startup_help),
-        BAR(R.drawable.ic_bar, R.string.bar, R.string.bar_section_help),
-        DISPLAY(R.drawable.ic_phone, R.string.display, R.string.display_help),
-        LEFT_HANDED(R.drawable.ic_hand, R.string.left_handed, R.string.left_handed_help),
-        PLAYBACK(R.drawable.ic_queue, R.string.playback, R.string.playback_help),
+        APPEARANCE(R.drawable.ic_palette, R.string.appearance, R.string.appearance_help),
         ARTWORK(R.drawable.ic_album, R.string.album_artwork, R.string.album_artwork_help),
-        APPEARANCE(R.drawable.ic_palette, R.string.appearance, R.string.appearance_help)
+        BAR(R.drawable.ic_bar, R.string.bar, R.string.bar_section_help),
+        STARTUP(R.drawable.ic_home, R.string.startup, R.string.startup_help),
+        PLAYBACK(R.drawable.ic_queue, R.string.playback, R.string.playback_help),
+        DISPLAY(R.drawable.ic_phone, R.string.display, R.string.display_help),
+        LEFT_HANDED(R.drawable.ic_hand, R.string.left_handed, R.string.left_handed_help)
     }
 
     /** The section which is open, or null for the list of them. Takes effect with [show]. */
