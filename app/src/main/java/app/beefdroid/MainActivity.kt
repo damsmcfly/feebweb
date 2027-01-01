@@ -20,6 +20,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import app.beefdroid.core.ApiException
+import app.beefdroid.core.FsEntry
 import app.beefdroid.core.LibraryFilter
 import app.beefdroid.core.Playback
 import app.beefdroid.core.Playlist
@@ -237,6 +238,12 @@ class MainActivity : Activity(), Player.Listener {
                 if (e.status == 404) throw IOException(getString(R.string.library_missing)) else throw e
             }
         }, { toast(listOf(it.artist, it.name).filter { s -> s.isNotEmpty() }.joinToString(" – ")) })
+    }
+
+    /** The same for an album somewhere inside of [folder], or of all folders. This doesn't need a library. */
+    fun playRandomFolder(folder: FsEntry?) {
+        val playlist = getString(R.string.random_album)
+        Player.load({ it.playRandomFolder(folder, playlist, Settings.returnPoint) }, { toast(it.name) })
     }
 
     fun openServers() {

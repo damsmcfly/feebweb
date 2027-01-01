@@ -312,6 +312,30 @@ class BeefwebClient(val server: Server) {
     fun entries(path: String): List<FsEntry> =
         Parse.entries(getJson("api/browser/entries", listOf("path" to path)).optJSONArray("entries"))
 
+    /** Like [playRandomAlbum], for a folder with music somewhere inside of [start], or of all roots. */
+    fun playRandomFolder(start: FsEntry?, playlist: String, known: ReturnPoint?): FsEntry {
+        val album = randomAlbumFolder(start) ?: throw IOException("No music found here")
+        addFiles(playlistNamed(playlist).id, album.path, replace = true, play = true, known = known)
+        return album
+    }
+
+    /** Goes down a random way until there are only songs, or the discs of an album. */
+    private fun randomAlbumFolder(start: FsEntry?): FsEntry? {
+        var visited = 0
+        fun search(folder: FsEntry?): FsEntry? {
+            if (++visited > 40) return null
+            val entries = if (folder == null) roots() else entries(folder.path)
+            val folders = entries.filter { it.isDirectory && it.name.firstOrNull() !in listOf('@', '#', '$') && it.name.lowercase() !in EXTRAS }
+            val hasSongs = entries.any { !it.isDirectory && it.name.substringAfterLast('.', "").lowercase() in SONGS }
+            if (folder != null && if (folders.isEmpty()) hasSongs else folders.all { DISC.matches(it.name) }) return folder
+            // An artist may have loose songs besides the albums
+            val choices = if (hasSongs && folder != null) folders + folder else folders
+            for (next in choices.shuffled()) (if (next === folder) folder else search(next))?.let { return it }
+            return null
+        }
+        return search(start)
+    }
+
     /**
      * The picture which represents a folder, or null if there is none: a file inside it, or the one in the tags of
      * its songs, or else the same in its subfolders and theirs, as in genre/artist/album. Tries another one if [decode] can't use the first.
@@ -473,13 +497,15 @@ class BeefwebClient(val server: Server) {
         getJson("api/playlists/${path(playlist)}/items/$index:1", listOf("columns" to columns(listOf("%album artist%")))).getJSONObject("playlistItems")
     ).tracks.firstOrNull()?.title.orEmpty()
 
+    private fun playlistNamed(title: String): Playlist =
+        query(player = false, playlists = true, queue = false).playlists.orEmpty().find { it.title == title } ?: addPlaylist(title)
+
     /** Replaces the playlist called [playlist], which is created if necessary, with any album matching [filter], and plays it. */
     fun playRandomAlbum(filter: LibraryFilter, playlist: String, known: ReturnPoint?): LibraryGroup {
         val total = libraryGroups(LibraryKind.ALBUMS, filter, 0, 1).totalCount
         val album = (if (total > 0) libraryGroups(LibraryKind.ALBUMS, filter, Random.nextInt(total), 1).items.firstOrNull() else null)
             ?: throw IOException("There are no albums")
-        val target = query(player = false, playlists = true, queue = false).playlists.orEmpty().find { it.title == playlist } ?: addPlaylist(playlist)
-        addFromLibrary(target.id, LibraryFilter(artist = album.artist, album = album.name), replace = true, play = true, known = known)
+        addFromLibrary(playlistNamed(playlist).id, LibraryFilter(artist = album.artist, album = album.name), replace = true, play = true, known = known)
         return album
     }
 
@@ -611,6 +637,12 @@ class BeefwebClient(val server: Server) {
         private const val MAX_STEPS = 300
         private const val FOLDER_DEPTH = 2
         private const val MAX_VISITED = 13
+        private val DISC = Regex("(cd|dvd|disc|disk|disque|vinyl|lp)[ _.-]*(\\d+|[a-d])\\b.*", RegexOption.IGNORE_CASE)
+        private val EXTRAS = setOf("artwork", "artworks", "cover", "covers", "scan", "scans", "images", "booklet")
+        private val SONGS = setOf(
+            "mp3", "flac", "m4a", "m4b", "mp4", "aac", "ogg", "oga", "opus", "wma", "ape", "wv", "mpc", "tak", "tta",
+            "aiff", "aif", "wav", "dsf", "dff"
+        )
         private const val MAX_JSON = 64 * 1024 * 1024
         private const val MAX_ARTWORK = 32 * 1024 * 1024
         private const val MAX_ERROR = 64 * 1024

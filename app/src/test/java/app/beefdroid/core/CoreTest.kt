@@ -510,6 +510,30 @@ class CoreTest {
         try { client().moveInQueue(0, 1, listOf(QueueItem("p1", 1, emptyList()))); fail() } catch (e: IOException) { }
     }
 
+    @Test fun randomFolder() {
+        val tree = mapOf(
+            "/m" to listOf("Punk/", "Empty/", "@eaDir/"),
+            "/m/Punk" to listOf("Artist/", "Double/", "cover.jpg"),
+            "/m/Empty" to listOf("readme.txt"),
+            "/m/@eaDir" to listOf("x.mp3"),
+            "/m/Punk/Artist" to listOf("Album/", "loose.flac"),
+            "/m/Punk/Artist/Album" to listOf("1.FLAC", "Scans/"),
+            "/m/Punk/Double" to listOf("CD1/", "CD 2/"),
+            "/m/Punk/Double/CD1" to listOf("1.mp3")
+        )
+        hooks["GET /api/browser/entries"] = {
+            val path = requests.last().substringAfter("path=")
+            val entries = tree[path].orEmpty().joinToString(",") { """{"name":"${it.removeSuffix("/")}","path":"$path/${it.removeSuffix("/")}","type":"${if (it.endsWith("/")) "D" else "F"}","size":5}""" }
+            reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[$entries]}""")
+        }
+        reply("GET /api/query", """{"playlists":[{"id":"p7","index":0,"title":"Random album","isCurrent":true,"itemCount":0,"totalTime":0}]}""")
+        reply("POST /api/playlists/p7/items/add", "", 202)
+        val found = (1..60).map { client().playRandomFolder(FsEntry("m", "/m", true), "Random album", null).path }.toSet()
+        assertEquals(setOf("/m/Punk/Artist/Album", "/m/Punk/Artist", "/m/Punk/Double"), found)
+        assertTrue(requests.last(), requests.last().contains("\"replace\":true"))
+        try { client().playRandomFolder(FsEntry("e", "/m/Empty", true), "Random album", null); fail() } catch (e: IOException) { }
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

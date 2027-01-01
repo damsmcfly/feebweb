@@ -126,7 +126,6 @@
     <string name="clear_queue_question">Remove everything from the queue?</string>
     <string name="empty_queue">The queue is empty. Press and hold a track in a playlist to add it.</string>
     <string name="back">Back</string>
-    <string name="refresh">Refresh</string>
     <string name="empty_folder">Nothing to play in this folder</string>
     <string name="no_roots">No music folders are shared. Add them in Beefweb’s settings on your computer.</string>
     <string name="no_playlist">Create a playlist first</string>

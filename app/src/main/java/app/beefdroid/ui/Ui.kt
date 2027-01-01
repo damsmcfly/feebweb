@@ -177,6 +177,21 @@ fun Context.badge() = InsetDrawable(ripple(rounded(R.color.surface, 8), 8), 0, d
 /** Marks the current tab, in the color of a [badge]. */
 fun Context.tabBackground() = InsetDrawable(rounded(R.color.surface, 8), dp(4), dp(4), dp(4), dp(4))
 
+/** Plays a random album of what is on the screen. */
+fun Context.randomBadge(clicked: () -> Unit) = label(13f).apply {
+    val dice = context.getDrawable(R.drawable.ic_dice)!!.mutate()
+    dice.setTint(context.color(R.color.text))
+    dice.setBounds(0, 0, context.dp(18), context.dp(18))
+    setText(R.string.random)
+    contentDescription = context.getString(R.string.random_album)
+    background = context.badge()
+    setPadding(context.dp(8), 0, context.dp(10), 0)
+    gravity = Gravity.CENTER_VERTICAL
+    compoundDrawablePadding = context.dp(6)
+    setCompoundDrawablesRelative(dice, null, null, null)
+    setOnClickListener { clicked() }
+}
+
 /** Pressed effect for a part of a [badge]. */
 fun Context.badgePart() = InsetDrawable(ripple(null, 8), 0, dp(6), 0, dp(6))
 
