@@ -10,10 +10,11 @@ Needs Android 8.0 or later, and [Rimokon Server](https://github.com/damsmcfly/ri
 computer: a plugin for foobar2000, based on [Beefweb](https://github.com/hyperblast/beefweb) by Hyperblast.
 
 <p>
-  <img src="docs/screenshots/playing.png" alt="Playing" width="23%">
-  <img src="docs/screenshots/recently-added.png" alt="Recently added" width="23%">
-  <img src="docs/screenshots/bottom-bar.png" alt="Choosing the bottom bar" width="23%">
-  <img src="docs/screenshots/playing-light.png" alt="Playing, in light mode" width="23%">
+  <img src="docs/screenshots/playing.png" alt="Playing" width="19%">
+  <img src="docs/screenshots/recently-added.png" alt="Recently added" width="19%">
+  <img src="docs/screenshots/bottom-bar.png" alt="Choosing the bottom bar" width="19%">
+  <img src="docs/screenshots/themes.png" alt="Color themes" width="19%">
+  <img src="docs/screenshots/playing-light.png" alt="Playing, in light mode" width="19%">
 </p>
 
 ## Features
