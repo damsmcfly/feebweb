@@ -50,7 +50,7 @@ object Settings {
 
     /** Half the width of the artwork, which makes it a circle. */
     const val MAX_CORNERS = 50
-    private const val DEFAULT_CORNERS = 5
+    private const val DEFAULT_CORNERS = 4
 
     private lateinit var prefs: SharedPreferences
 
@@ -103,21 +103,21 @@ object Settings {
 
     /** The colors for dark and for light mode, by the id of a [Palette]. */
     var darkPalette: String
-        get() = prefs.getString("dark_palette", null) ?: Palette.DEFAULT
+        get() = prefs.getString("dark_palette", null) ?: Palette.DEFAULT_DARK
         set(value) = prefs.edit().putString("dark_palette", value).apply()
 
     var lightPalette: String
-        get() = prefs.getString("light_palette", null) ?: Palette.DEFAULT
+        get() = prefs.getString("light_palette", null) ?: Palette.DEFAULT_LIGHT
         set(value) = prefs.edit().putString("light_palette", value).apply()
 
     /** Space around the artwork on the Playing tab, in dp. */
     var artworkPadding: Int
-        get() = prefs.getInt("artwork_padding", 0).coerceIn(0, MARGIN)
+        get() = prefs.getInt("artwork_padding", MARGIN).coerceIn(0, MARGIN)
         set(value) = prefs.edit().putInt("artwork_padding", value).apply()
 
     /** Start on the tab which was open last, instead of always on [startTab]. */
     var resumeTab: Boolean
-        get() = prefs.getBoolean("resume_tab", false)
+        get() = prefs.getBoolean("resume_tab", true)
         set(value) = prefs.edit().putBoolean("resume_tab", value).apply()
 
     /** What the bottom bar shows, in this order. There is always at least one. */
@@ -152,7 +152,7 @@ object Settings {
 
     /** Whether the alphabetical index has an entry for each script besides Latin. */
     var indexAllScripts: Boolean
-        get() = prefs.getBoolean("index_all_scripts", true)
+        get() = prefs.getBoolean("index_all_scripts", false)
         set(value) = prefs.edit().putBoolean("index_all_scripts", value).apply()
 
     var keepScreenOn: Boolean
@@ -176,7 +176,7 @@ object Settings {
 
     /** Covers in playlists. The one of the current track is always shown. */
     var showArtwork: Boolean
-        get() = prefs.getBoolean("artwork", true)
+        get() = prefs.getBoolean("artwork", false)
         set(value) = prefs.edit().putBoolean("artwork", value).apply()
 
     /** Whether the player was last seen serving pictures from the music folders. */

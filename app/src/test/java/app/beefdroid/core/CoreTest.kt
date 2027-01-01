@@ -437,7 +437,8 @@ class CoreTest {
             assertTrue(name, p.accents.isEmpty() || p.accents.size >= 6)
         }
         assertEquals(Palette.all.size, Palette.all.map { it.id to it.night }.toSet().size)
-        assertEquals("Warm", Palette.find("gone", false).name)
+        assertEquals("Monokai Pro Light", Palette.find("gone", false).name)
+        assertEquals("Monokai Pro", Palette.find("gone", true).name)
         val monokai = Palette.find("monokai_pro", true)
         assertEquals(Colors.parse("FF6188"), monokai.accent(Tone.RED))
         assertEquals(Colors.parse("78DCE8"), monokai.accent(Tone.TEAL))

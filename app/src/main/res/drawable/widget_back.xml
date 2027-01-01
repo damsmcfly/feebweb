@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Gets the color of the app's background -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FF171210" />
+    <solid android:color="#FF2D2A2E" />
     <corners android:radius="@dimen/widget_corners" />
 </shape>

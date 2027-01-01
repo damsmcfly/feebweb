@@ -24,7 +24,8 @@ class Palette(
     fun accent(tone: Tone): Int? = accents[tone] ?: tone.stand?.let { accents[it] }
 
     companion object {
-        const val DEFAULT = "warm"
+        const val DEFAULT_DARK = "monokai_pro"
+        const val DEFAULT_LIGHT = "monokai_light"
         const val TINTED = "tinted"
 
         private fun opaque(color: Int) = color or (0xFF shl 24)
@@ -60,6 +61,6 @@ class Palette(
         }
 
         fun find(id: String, night: Boolean): Palette =
-            all.find { it.night == night && it.id == id } ?: all.first { it.night == night }
+            all.find { it.night == night && it.id == id } ?: all.first { it.night == night && it.id == if (night) DEFAULT_DARK else DEFAULT_LIGHT }
     }
 }
