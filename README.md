@@ -7,7 +7,7 @@
 An Android remote for foobar2000.
 
 Needs Android 8.0 or later, and [Rimokon Server](https://github.com/damsmcfly/rimokon-server/tree/library) on the
-computer: a plugin for foobar2000, based on [Beefweb](https://github.com/hyperblast/beefweb) by Hyperblast.
+computer (a plugin for foobar2000).
 
 <p>
   <img src="docs/screenshots/playing.png" alt="Playing" width="19%">
