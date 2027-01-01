@@ -1,6 +1,5 @@
 package app.rimokon.ui
 
-import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -175,32 +174,11 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     }
 
     private fun showMenu(entry: FsEntry) {
-        val root = levels.getOrNull(1)?.entry ?: entry
-        val check = if (entry.isDirectory && Settings.showArtwork) arrayOf(R.string.check_cover to { checkCover(root, entry) }) else emptyArray()
         activity.chooseAction(
             entry.name,
             { c, playlist, replace, play -> c.addFiles(playlist, entry.path, replace, play, Settings.returnPoint) },
-            { next, done -> Player.enqueueFolder(entry.path, next, done) },
-            *check
+            { next, done -> Player.enqueueFolder(entry.path, next, done) }
         )
-    }
-
-    private fun checkCover(root: FsEntry, folder: FsEntry) {
-        activity.toast(R.string.loading)
-        fun report(text: String) = activity.explain(R.string.check_cover, text, R.string.send_text) { activity.share(text) }
-        Player.load({ c ->
-            c.explainFolder(root.path, folder.path) { bytes ->
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                val start = bytes.take(12).joinToString(" ") { "%02X".format(it) }
-                if (options.outWidth > 0) "Fine: ${options.outWidth} × ${options.outHeight}, ${options.outMimeType}"
-                else "Android can't read this picture (starts with $start)"
-            }
-        }, {
-            report(it)
-            Thumbnails.retryFolder(folder)
-            adapter.notifyDataSetChanged()
-        }, failed = ::report)
     }
 
     private inner class FileAdapter : BaseAdapter() {

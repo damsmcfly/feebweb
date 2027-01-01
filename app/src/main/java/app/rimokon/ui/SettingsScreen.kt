@@ -42,8 +42,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val refreshers = ArrayList<() -> Unit>()
     private var outputs: Outputs? = null
 
-    /** Whether the player finds the pictures of folders itself. */
-    private var foldersBuiltIn = false
+    /** Whether the player finds the pictures of folders itself, or null if that isn't known. */
+    private var foldersBuiltIn: Boolean? = null
 
     enum class Section(val icon: Int, val title: Int, val help: Int) {
         PLAYER(R.drawable.ic_computer, R.string.player, R.string.player_help),
@@ -325,21 +325,18 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         if (night == activity.isNight) activity.recreate() else showColors()
     }
 
+    /** There is nothing to set up with Rimokon Server. */
     private fun showFolders() {
-        val without = Thumbnails.foldersWithout
-        val lines = listOfNotNull(
-            activity.getString(if (foldersBuiltIn) R.string.folder_covers_built_in else if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off),
-            Thumbnails.foldersLeft.takeIf { it > 0 }?.let { activity.getString(R.string.folders_left, it) },
-            without.lastOrNull()?.let { activity.getString(R.string.folders_without, without.size, it) },
-            Thumbnails.folderProblem?.let { activity.getString(R.string.folder_problem, it) }
+        folders.visibility = if (foldersBuiltIn == false) View.VISIBLE else View.GONE
+        folders.bind(
+            activity.getString(R.string.folder_covers),
+            activity.getString(if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off)
         )
-        folders.bind(activity.getString(R.string.folder_covers), lines.joinToString("\n"))
     }
 
     /** Beefweb needs a few lines in its configuration, which depend on the music folders. */
     private fun explainFolders() = Player.load({ it.roots() }, { roots ->
-        if (foldersBuiltIn) activity.toast(R.string.no_setup)
-        else if (roots.isEmpty()) activity.toast(R.string.no_roots)
+        if (roots.isEmpty()) activity.toast(R.string.no_roots)
         else {
             val config = FolderSetup.config(roots.map { it.path })
             activity.explain(R.string.folder_covers, activity.getString(R.string.folder_setup, config), R.string.send_text) { activity.share(config) }
@@ -457,10 +454,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         showCorners()
         showServer()
         refreshOptions()
-        Thumbnails.onProgress = {
-            showArtwork()
-            showFolders()
-        }
+        Thumbnails.onProgress = ::showArtwork
         showArtwork()
         loadOutputs()
         Player.load({ LibraryInfo.FOLDER_ARTWORK in it.features() }, { foldersBuiltIn = it; showFolders() }) {}
@@ -479,19 +473,15 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     override fun reset() {
         outputs = null
-        foldersBuiltIn = false
+        foldersBuiltIn = null
     }
 
     private fun showArtwork() {
-        Thumbnails.stats {
+        Thumbnails.count {
             val saving = Thumbnails.progress
-            val details = when {
-                saving != null -> activity.getString(R.string.saving_covers, saving.first, saving.second)
-                it.megabytes == 0.0 -> ""
-                else -> activity.getString(R.string.artwork_speed, it.waitSeconds, it.downloadSeconds, it.megabytes)
-            }
+            val details = if (saving == null) "" else activity.getString(R.string.saving_covers, saving.first, saving.second)
             artwork.bind(
-                activity.resources.getQuantityString(R.plurals.covers, it.saved, it.saved),
+                activity.resources.getQuantityString(R.plurals.covers, it, it),
                 listOf(details, activity.getString(R.string.tap_to_delete)).filter { it.isNotEmpty() }.joinToString("\n")
             )
         }

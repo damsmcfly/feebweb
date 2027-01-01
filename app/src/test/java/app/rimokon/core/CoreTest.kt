@@ -255,7 +255,6 @@ class CoreTest {
         try { client().folderArtwork("/m", "/m/x") { it }; fail() } catch (e: IOException) { assertTrue("empty" in e.message!!) }
         reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[{"name":"1.wav","path":"/m/x/1.wav","type":"F"}]}""")
         assertNull(client().folderArtwork("/m", "/m/x") { it })
-        assertTrue("1.wav" in client().explainFolder("/m", "/m/x") { "" })
     }
 
     @Test fun folderPictureFallbacks() {
@@ -271,8 +270,6 @@ class CoreTest {
         replies[base + "x.jpg"] = Reply(200, "image/jpeg", byteArrayOf(7))
         fun decode(b: ByteArray) = b[0].toInt().takeIf { it > 0 }
         assertEquals(7, client().folderArtwork("/m", "/m/a", decode = ::decode))
-        val report = client().explainFolder("/m", "/m/a") { "size ${it.size}" }
-        assertTrue(report, "cover.jpg (10 KB, path of 14 characters)\nsize 1" in report && "folder.jpg (10 KB, path of 15 characters)\nBeefweb can't open" in report)
         // A server error on the first one
         replies[base + "cover.jpg"] = Reply(500, "text/plain", ByteArray(0))
         assertEquals(7, client().folderArtwork("/m", "/m/a", decode = ::decode))

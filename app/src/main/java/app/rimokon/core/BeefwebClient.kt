@@ -104,22 +104,16 @@ class BeefwebClient(val server: Server) {
     fun currentArtwork(): ByteArray? = image("api/artwork/current")
 
     /**
-     * Cover of a track in a playlist, or null if there is none. [measured] gets the milliseconds until the
-     * player answered, those of the download, and the number of bytes. [size] is how many pixels are enough for the
-     * shorter side; only the extended version of beefweb makes use of it.
+     * Cover of a track in a playlist, or null if there is none. [size] is how many pixels are enough for the shorter side;
+     * only Rimokon Server makes use of it.
      */
-    fun artwork(playlist: String, index: Int, size: Int = 0, measured: (Long, Long, Int) -> Unit = { _, _, _ -> }): ByteArray? =
-        image("api/artwork/${path(playlist)}/$index?size=$size", measured)
+    fun artwork(playlist: String, index: Int, size: Int = 0): ByteArray? = image("api/artwork/${path(playlist)}/$index?size=$size")
 
-    private fun image(path: String, measured: (Long, Long, Int) -> Unit = { _, _, _ -> }): ByteArray? = try {
+    private fun image(path: String): ByteArray? = try {
         val c = open(path)
         try {
-            val start = System.nanoTime()
             checkStatus(c)
-            val answered = System.nanoTime()
-            val bytes = readAll(c.inputStream, MAX_ARTWORK, c.contentLength)
-            measured((answered - start) / 1_000_000, (System.nanoTime() - answered) / 1_000_000, bytes.size)
-            bytes
+            readAll(c.inputStream, MAX_ARTWORK, c.contentLength)
         } finally {
             c.disconnect()
         }
@@ -414,7 +408,7 @@ class BeefwebClient(val server: Server) {
     /**
      * The picture which represents a folder, or null if there is none: a file inside it, or the one in the tags of
      * its songs, or else the same in its subfolders and theirs, as in genre/artist/album. Tries another one if [decode] can't use the first.
-     * The extended version of beefweb does all this itself, for a picture of [size] pixels. The official one can list all files, but only serves those in folders which its configuration maps to a URL; see
+     * Rimokon Server does all this itself, for a picture of [size] pixels. The official one can list all files, but only serves those in folders which its configuration maps to a URL; see
      * [FolderSetup].
      */
     fun <T : Any> folderArtwork(root: String, folder: String, size: Int = 0, decode: (ByteArray) -> T?): T? {
@@ -498,48 +492,11 @@ class BeefwebClient(val server: Server) {
         }
     }
 
-    /** Goes through the same steps as [folderArtwork] and reports what happens. [describe] says what a picture is. */
-    fun explainFolder(root: String, folder: String, describe: (ByteArray) -> String): String {
-        val report = StringBuilder(folder)
-        val answer = getJson("api/browser/entries", listOf("path" to folder))
-        val entries = answer.optJSONArray("entries") ?: JSONArray()
-        report.append("\n\nEntries listed by Beefweb: ${entries.length()}")
-        val names = List(entries.length()) { entries.getJSONObject(it).optString("name") }
-        val pictures = Parse.folderPictures(entries)
-        report.append("\nPictures among them: ${pictures.size}")
-        if (pictures.isEmpty()) report.append("\n\n").append(names.take(25).joinToString("\n"))
-        if (LibraryInfo.FOLDER_ARTWORK in features()) {
-            val start = System.nanoTime()
-            val result = try {
-                image(folderArtworkPath(folder, 200))?.let(describe) ?: "No picture found, neither in files nor in the tags of songs"
-            } catch (e: Exception) {
-                "${e.javaClass.simpleName}: ${e.message}"
-            }
-            return report.append("\n\nSearch by Beefweb: $result, ${(System.nanoTime() - start) / 1_000_000} ms").toString()
-        }
-        val songs = Parse.songs(entries)
-        report.append("\nSongs which may contain one: ${songs.size}")
-        for (picture in pictures.take(3) + songs.take(2)) {
-            report.append("\n\n${picture.name} (${picture.size / 1000} KB, path of ${picture.path.length} characters)\n")
-            val url = FolderSetup.url(root, picture.path, answer.optString("pathSeparator", "/"))
-            val start = System.nanoTime()
-            report.append(
-                try {
-                    if (url == null) "Not inside $root"
-                    else (if (picture in songs) embedded(url, MAX_ARTWORK) else image(url))?.let { "${if (it.isEmpty()) "No picture in its tags" else describe(it)}, ${(System.nanoTime() - start) / 1_000_000} ms" } ?: "Beefweb can't open this file (404)"
-                } catch (e: Exception) {
-                    "${e.javaClass.simpleName}: ${e.message}"
-                }
-            )
-        }
-        return report.toString()
-    }
-
     fun outputs(): Outputs = Parse.outputs(getJson("api/outputs").getJSONObject("outputs"))
     fun setOutput(device: OutputDevice) =
         post("api/outputs/active", JSONObject().put("typeId", device.typeId).put("deviceId", device.id))
 
-    // --- Media library (only in the extended version of beefweb) ---
+    // --- Media library (only in Rimokon Server) ---
 
     fun libraryInfo(): LibraryInfo = ParseLibrary.info(getJson("api/library")).also { features = it.features }
 

@@ -55,10 +55,6 @@ object Thumbnails {
     }
 
     private class Saved(val bitmap: Bitmap?)
-    private class Timing(val wait: Long, val download: Long, val bytes: Int)
-
-    /** Averages of the latest downloads, to tell a slow player from a slow network. */
-    class Stats(val saved: Int, val waitSeconds: Double, val downloadSeconds: Double, val megabytes: Double)
 
     private lateinit var root: File
     private lateinit var connectivity: ConnectivityManager
@@ -83,7 +79,6 @@ object Thumbnails {
     /** and then wait for a download. */
     private val waiting = ArrayList<Request>()
     private val running = HashSet<Request>()
-    private val timings = ArrayDeque<Timing>()
 
     /** Changes with the playlists, whose tracks may then have other numbers. */
     @Volatile private var epoch = 0
@@ -93,9 +88,6 @@ object Thumbnails {
     private var folderFailures = 0
     private val unserved = HashSet<String>()
     private var foldersWork = false
-
-    /** Why the last picture of a folder couldn't be shown, for the settings. */
-    var folderProblem: String? = null; private set
 
     /** Whether the player gets covers in the background. Most of the time it waits for the drive, so more at once are faster. */
     private var isFast = false
@@ -142,7 +134,6 @@ object Thumbnails {
         toRead.clear()
         waiting.clear()
         running.clear()
-        timings.clear()
         foldersWork = false
         isFast = false
         retryFolders()
@@ -163,15 +154,12 @@ object Thumbnails {
         disk.execute { folders.forEach { it.deleteRecursively() } }
     }
 
-    fun stats(done: (Stats) -> Unit) {
-        fun average(value: (Timing) -> Number) = if (timings.isEmpty()) 0.0 else timings.sumOf { value(it).toDouble() } / timings.size
-        val wait = average { it.wait } / 1000
-        val download = average { it.download } / 1000
-        val megabytes = average { it.bytes } / 1e6
+    /** How many covers are saved for this player. */
+    fun count(done: (Int) -> Unit) {
         val folders = listOf(folderOf(Player.server?.url), pictureFolderOf(Player.server?.url), libraryFolderOf(Player.server?.url))
         disk.execute {
             val saved = folders.flatMap { it.listFiles().orEmpty().asList() }.count { it.length() > 0 && !it.name.endsWith(PART) }
-            Player.main.post { done(Stats(saved, wait, download, megabytes)) }
+            Player.main.post { done(saved) }
         }
     }
 
@@ -309,18 +297,6 @@ object Thumbnails {
         next()
     }
 
-    /** How many folders are still to be loaded. */
-    val foldersLeft get() = requests.values.count { it.isFolder }
-
-    /** Paths of the folders which stay without a picture, whatever the reason. */
-    val foldersWithout get() = (missing + unserved).filter { it.startsWith("folder\u0000") }.map { it.substringAfter('\u0000') }
-
-    /** Forgets that the picture of [folder] couldn't be loaded. */
-    fun retryFolder(folder: FsEntry) {
-        unserved -= folderKey(folder)
-        missing -= folderKey(folder)
-    }
-
     private fun folderKey(folder: FsEntry) = "folder\u0000${folder.path}"
 
     private fun folderRequest(key: String, root: FsEntry, folder: FsEntry) =
@@ -405,12 +381,7 @@ object Thumbnails {
 
     private fun trackRequest(key: String, playlist: String, track: Track) =
         request(key, File(folderOf(Player.server?.url), nameOf(key)), Source.TRACK) { c ->
-            c.artwork(playlist, track.index, size) { wait, download, bytes ->
-                Player.main.post {
-                    timings += Timing(wait, download, bytes)
-                    if (timings.size > 20) timings.removeFirst()
-                }
-            }?.let { Player.decode(it, size) }
+            c.artwork(playlist, track.index, size)?.let { Player.decode(it, size) }
         }
 
     /** Joins an unfinished request, or starts one by looking for a saved copy. */
@@ -474,7 +445,6 @@ object Thumbnails {
             for (view in request.views) if (view.tag == request.key) display(view, bitmap)
         }
         settled(request, true)
-        if (request.isFolder) onProgress()
     }
 
     /** Lets the player answer something more important first, until [resume] or for some seconds at most. */
@@ -555,9 +525,8 @@ object Thumbnails {
             if (request.isFolder && bitmap != null) folderResult(request, true)
             if (requests[request.key] === request) finish(request, bitmap)
             next()
-        }, if (request.isTrack) network else folderNetwork) { message ->
+        }, if (request.isTrack) network else folderNetwork) {
             running -= request
-            if (request.isFolder) folderProblem = message
             if (notServed) folderResult(request, false)
             if (unreadable) unserved += request.key
             if (requests[request.key] === request) {
@@ -568,7 +537,6 @@ object Thumbnails {
                     if (request.isFolder) {
                         // Until the list is refreshed
                         unserved += request.key
-                        onProgress()
                     }
                 }
             }
