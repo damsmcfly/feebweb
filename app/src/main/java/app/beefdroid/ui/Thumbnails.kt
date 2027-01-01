@@ -11,6 +11,7 @@ import app.beefdroid.Player
 import app.beefdroid.Settings
 import app.beefdroid.core.BeefwebClient
 import app.beefdroid.core.FsEntry
+import app.beefdroid.core.LibraryInfo
 import app.beefdroid.core.LibraryRef
 import app.beefdroid.core.NotServedException
 import app.beefdroid.core.Track
@@ -93,6 +94,9 @@ object Thumbnails {
     /** Why the last picture of a folder couldn't be shown, for the settings. */
     var folderProblem: String? = null; private set
 
+    /** Whether the player gets covers in the background. Most of the time it waits for the drive, so more at once are faster. */
+    private var isFast = false
+
     private var heldUntil = 0L
     private val resuming = Runnable { resume() }
 
@@ -106,8 +110,8 @@ object Thumbnails {
 
     // Separate, so that saved covers never wait for downloads
     private val disk = Executors.newSingleThreadExecutor()
-    private val network = Executors.newFixedThreadPool(PARALLEL)
-    private val folderNetwork = Executors.newFixedThreadPool(PARALLEL_FOLDERS)
+    private val network = Executors.newFixedThreadPool(PARALLEL_FAST)
+    private val folderNetwork = Executors.newFixedThreadPool(PARALLEL_FAST)
 
     fun init(context: Context) {
         root = File(context.cacheDir, "thumbnails")
@@ -137,6 +141,7 @@ object Thumbnails {
         running.clear()
         timings.clear()
         foldersWork = false
+        isFast = false
         retryFolders()
     }
 
@@ -478,16 +483,16 @@ object Thumbnails {
     }
 
     private fun next() {
-        while (running.count { !it.isTrack } < PARALLEL_FOLDERS) start(
+        while (running.count { !it.isTrack } < if (isFast) PARALLEL_FAST else PARALLEL_FOLDERS) start(
             waiting.firstOrNull { !it.isTrack && it.views.isNotEmpty() } ?: waiting.firstOrNull { !it.isTrack } ?: break
         )
         if (SystemClock.elapsedRealtime() < heldUntil) return
         while (true) {
             val busy = running.count { it.isTrack }
-            if (busy >= PARALLEL) return
+            if (busy >= if (isFast) PARALLEL_FAST else PARALLEL) return
             // The newest one is most likely still on screen. The others must not get in its way.
             start(waiting.lastOrNull { it.isTrack && it.views.isNotEmpty() }
-                ?: waiting.firstOrNull { it.isTrack }?.takeIf { busy == 0 && running.isEmpty() }
+                ?: waiting.firstOrNull { it.isTrack }?.takeIf { running.size < if (isFast) PARALLEL_FAST / 2 else 1 }
                 ?: return)
         }
     }
@@ -530,6 +535,7 @@ object Thumbnails {
         var unreadable = false
         val started = epoch
         Player.load({ c ->
+            if (!isFast && LibraryInfo.ARTWORK_SIZE in c.features()) Player.main.post { isFast = true; next() }
             val bitmap = try { request.fetch(c) } catch (e: NotServedException) { notServed = true; throw e } catch (e: UnreadableException) { unreadable = true; throw e }
             if (request.isTrack && epoch != started) throw IOException("The playlist changed")
             // Saving is a bonus: a full disk shouldn't keep the cover from being shown
@@ -587,6 +593,7 @@ object Thumbnails {
     private const val LIBRARY = "library-"
     private const val MAX_FOLDERS = 10000
     private const val PARALLEL = 2
+    private const val PARALLEL_FAST = 6
     private const val PARALLEL_FOLDERS = 4
     private const val MAX_AHEAD_FOLDERS = 300
     private const val MAX_ATTEMPTS = 4

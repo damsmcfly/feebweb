@@ -5,6 +5,8 @@ import org.json.JSONObject
 /** The media library, which needs the extended version of beefweb. */
 data class LibraryInfo(val isAvailable: Boolean, val isReady: Boolean, val revision: Long, val features: Set<String> = emptySet()) {
     companion object {
+        /** Scales pictures, and gets them in the background. */
+        const val ARTWORK_SIZE = "artworkSize"
         const val RECENT_ALBUMS = "recentAlbums"
         /** Finds the picture of a folder itself, so config.json isn't needed. */
         const val FOLDER_ARTWORK = "folderArtwork"
