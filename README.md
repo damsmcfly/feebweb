@@ -27,9 +27,9 @@ computer (a plugin for foobar2000).
 - Several computers, found automatically on your network
 
 **Your music**
-- Browse by album, artist, genre, composer or folder
+- Browse by album, artist, genre, composer, label or folder
 - Recently added albums, and search in the whole library
-- Random album, from everything or only an artist, genre or folder
+- Random album, from everything or only an artist, genre, label or folder
 - Large libraries: alphabetical index beside long lists
 
 **Playlists and queue**
@@ -50,7 +50,7 @@ computer (a plugin for foobar2000).
 3. If the phone can't connect, allow port 8890 through the computer's firewall.
 
 The app also works with the official Beefweb 0.9 or later, but without the Albums, Artists, Genres, Composers,
-Recently added and Search views, and covers in Folders need some setup. DeaDBeeF has Beefweb as well, but that is untested.
+Labels, Recently added and Search views, and covers in Folders need some setup. DeaDBeeF has Beefweb as well, but that is untested.
 
 ## On your phone
 

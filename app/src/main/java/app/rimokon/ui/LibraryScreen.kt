@@ -122,6 +122,7 @@ class LibraryScreen(
             BarItem.ARTISTS -> Level(name, LibraryKind.ARTISTS, LibraryFilter())
             BarItem.GENRES -> Level(name, LibraryKind.GENRES, LibraryFilter())
             BarItem.COMPOSERS -> Level(name, LibraryKind.COMPOSERS, LibraryFilter())
+            BarItem.LABELS -> Level(name, LibraryKind.LABELS, LibraryFilter())
             BarItem.SEARCH -> Level(name, null, LibraryFilter(), search = true)
             BarItem.RECENT -> Level(name, LibraryKind.ALBUMS, LibraryFilter(), recent = true)
             else -> Level(name, LibraryKind.ALBUMS, LibraryFilter())
@@ -245,6 +246,8 @@ class LibraryScreen(
         if (l.isLoaded || info?.isReady != true) return
         if (l.search) return search()
         if (l.recent) return loadRecent(l)
+        if (l.kind == LibraryKind.LABELS && LibraryInfo.LABELS !in info?.features.orEmpty())
+            return empty.show(activity.getString(R.string.recent_missing), serverButton())
         generation++
         l.isLoading = true
         empty.show(activity.getString(R.string.loading))
@@ -305,7 +308,7 @@ class LibraryScreen(
                     l.isLoading = false
                     if (l.rows.isNotEmpty() && (l.kind == LibraryKind.ALBUMS || l.kind == LibraryKind.ARTISTS)) activity.explainCovers()
                     showIndex(l)
-                    empty.show(activity.getString(R.string.nothing_here))
+                    empty.show(activity.getString(if (l.kind == LibraryKind.LABELS) R.string.no_labels else R.string.nothing_here))
                 } else {
                     loadPart(l, rows.size, rows)
                 }
@@ -366,6 +369,7 @@ class LibraryScreen(
             LibraryKind.ARTISTS -> LibraryFilter(artist = g.name)
             LibraryKind.GENRES -> LibraryFilter(genre = g.name)
             LibraryKind.COMPOSERS -> LibraryFilter(composer = g.name)
+            LibraryKind.LABELS -> LibraryFilter(label = g.name)
         }
     }
 
@@ -453,6 +457,7 @@ class LibraryScreen(
                 LibraryKind.ARTISTS -> R.drawable.ic_person
                 LibraryKind.GENRES -> R.drawable.ic_genres
                 LibraryKind.COMPOSERS -> R.drawable.ic_composer
+                LibraryKind.LABELS -> R.drawable.ic_label
             }
             view.bind(g.name.ifEmpty { activity.getString(R.string.unknown) }, details.filter { it.isNotEmpty() }.joinToString(" · "), "", icon)
             if (Settings.showArtwork && (row.kind == LibraryKind.ALBUMS || row.kind == LibraryKind.ARTISTS))

@@ -37,6 +37,8 @@
     <string name="artists">Artists</string>
     <string name="genres">Genres</string>
     <string name="composers">Composers</string>
+    <string name="labels">Labels</string>
+    <string name="no_labels">No labels found. They come from the tags PUBLISHER, LABEL or ORGANIZATION of your files.</string>
     <string name="folders">Folders</string>
     <string name="tracks">Tracks</string>
     <string name="show_tracks">Show all tracks</string>
@@ -194,7 +196,7 @@
     <string name="bar_help">Drag the lines at the left to change the order. If you remove Playing, you can still open it by tapping the small player above the bar.</string>
     <string name="bar_shown">In the bar</string>
     <string name="bar_hidden">Not in the bar</string>
-    <string name="bar_media_help">A menu with Albums, Artists, Genres, Composers, Folders, Recently added and Search</string>
+    <string name="bar_media_help">A menu with Albums, Artists, Genres, Composers, Labels, Folders, Recently added and Search</string>
     <string name="bar_add">Add %1$s</string>
     <string name="bar_remove">Remove %1$s</string>
     <string name="bar_move">Move %1$s</string>

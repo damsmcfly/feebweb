@@ -13,12 +13,13 @@ enum class BarItem(val icon: Int, val title: Int, /** For the bar itself. */ val
     ARTISTS(R.drawable.ic_person, R.string.artists),
     GENRES(R.drawable.ic_genres, R.string.genres),
     COMPOSERS(R.drawable.ic_composer, R.string.composers),
+    LABELS(R.drawable.ic_label, R.string.labels),
     FOLDERS(R.drawable.ic_folder, R.string.folders),
     RECENT(R.drawable.ic_recent, R.string.recently_added, R.string.recent),
     SEARCH(R.drawable.ic_search, R.string.search);
 
     companion object {
         val default = listOf(PLAYING, PLAYLISTS, QUEUE, MEDIA)
-        val media = listOf(ALBUMS, ARTISTS, GENRES, COMPOSERS, FOLDERS, RECENT, SEARCH)
+        val media = listOf(ALBUMS, ARTISTS, GENRES, COMPOSERS, LABELS, FOLDERS, RECENT, SEARCH)
     }
 }
