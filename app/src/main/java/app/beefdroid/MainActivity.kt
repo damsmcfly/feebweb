@@ -154,6 +154,8 @@ class MainActivity : Activity(), Player.Listener {
 
     override fun onStop() {
         started = false
+        // For changes of the colors, and if nothing is playing
+        PlayerWidget.show(this)
         Player.removeListener(this)
         Player.onError = null
         Player.release(this)

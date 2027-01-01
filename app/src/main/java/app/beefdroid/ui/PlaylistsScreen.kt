@@ -282,6 +282,9 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         activity.menu(
             track.title,
             R.string.play to { play(track) },
+            R.string.play_next to {
+                Player.enqueue(id, track.index, next = true) { activity.toast(R.string.plays_next) }
+            },
             R.string.add_to_queue to {
                 Player.enqueue(id, track.index) { activity.toast(R.string.added_to_queue) }
             },

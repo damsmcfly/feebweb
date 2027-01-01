@@ -219,11 +219,25 @@ class BeefwebClient(val server: Server) {
         if (before.size < expected.size || expected.indices.any { !before[it].isSame(expected[it]) })
             throw IOException("The queue has just changed. Please try again.")
         val wanted = before.toMutableList().apply { add(to, removeAt(from)) }
-        val first = minOf(from, to)
+        replaceQueue(before, wanted, minOf(from, to))
+    }
+
+    /** Both have to be the same before position [first]. */
+    private fun replaceQueue(before: List<QueueItem>, wanted: List<QueueItem>, first: Int) {
         val changed = wanted.drop(first)
-        if (changed.any { it.playlistId.isEmpty() || it.itemIndex < 0 }) throw IOException("The queue contains a track which is no longer in a playlist")
+        checkQueue(changed)
         for (i in before.lastIndex downTo first) removeFromQueue(i)
         for (item in changed) enqueue(item.playlistId, item.itemIndex)
+    }
+
+    private fun checkQueue(items: List<QueueItem>) {
+        if (items.any { it.playlistId.isEmpty() || it.itemIndex < 0 }) throw IOException("The queue contains a track which is no longer in a playlist")
+    }
+
+    /** Puts a track in front of the others in the queue. */
+    fun enqueueNext(playlist: String, index: Int) {
+        val before = queue()
+        replaceQueue(before, listOf(QueueItem(playlist, index, emptyList())) + before, 0)
     }
 
     /** Whether the next track belongs to another album, or there is none. False if that can't be known. */
@@ -261,15 +275,23 @@ class BeefwebClient(val server: Server) {
      * Adds a track to the queue, and makes the playlist go on afterwards where the queue interrupted it.
      * Players carry on from the last queued track instead, so the track to return to becomes the last one of
      * the queue. [known] is the result of the previous call; the new one is null if there is nowhere to return.
-     * [decided] gets it before the queue changes.
+     * [decided] gets it before the queue changes. With [next] the track goes in front of the others.
      */
-    fun enqueueAndReturn(playlist: String, index: Int, known: ReturnPoint?, decided: (ReturnPoint?) -> Unit = {}): ReturnPoint? {
+    fun enqueueAndReturn(playlist: String, index: Int, known: ReturnPoint?, next: Boolean = false, decided: (ReturnPoint?) -> Unit = {}): ReturnPoint? {
         val now = query(player = true, playlists = true, queue = true)
         val queue = now.queue.orEmpty()
         val old = known?.takeIf { it.matches(queue.lastOrNull()) }
-        val real = (if (old == null) queue else queue.dropLast(1)) + QueueItem(playlist, index, emptyList())
+        val waiting = if (old == null) queue else queue.dropLast(1)
+        val track = QueueItem(playlist, index, emptyList())
+        val isFirst = next && waiting.isNotEmpty()
+        val real = if (isFirst) listOf(track) + waiting else waiting + track
+        if (isFirst) checkQueue(real)
         val point = returnPoint(now, old, real)
         decided(point)
+        if (isFirst) {
+            replaceQueue(queue, real + listOfNotNull(point?.let { QueueItem(it.playlistId, it.index, emptyList()) }), 0)
+            return point
+        }
         if (old != null) removeFromQueue(queue.lastIndex)
         enqueue(playlist, index)
         if (point != null) enqueue(point.playlistId, point.index)

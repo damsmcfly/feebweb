@@ -43,6 +43,9 @@ fun Context.ownAccent(): Int? {
     return color?.let { Colors.readable(it, palette.background) }
 }
 
+/** For places which don't have the theme of the activity. */
+fun Context.plainAccent(): Int = ownAccent() ?: chosenAccent()
+
 /** The color [accent] would have. */
 fun Context.colorOf(accent: Settings.Accent): Int = accent.tone?.let(palette::accent) ?: getColor(accent.color)
 

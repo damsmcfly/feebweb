@@ -206,6 +206,14 @@ class CoreTest {
         playing = "p1" to 9; add("p2", 1); assertNull(point); queue.clear()
         order = 1; add("p2", 1)
         assertEquals(listOf("p2" to 1, "p1" to 0), played(2))
+        // In front of the others, and still returning afterwards
+        order = 0; queue.clear(); point = null; playing = "p1" to 2; add("p1", 7)
+        point = client().enqueueAndReturn("p2", 0, point, next = true)
+        point = client().enqueueAndReturn("p1", 9, point, next = true)
+        assertEquals(listOf("p1" to 9, "p2" to 0, "p1" to 7, "p1" to 3), played(4))
+        point = null; playing = "p1" to 2; point = client().enqueueAndReturn("p2", 0, point, next = true)
+        assertEquals(listOf("p2" to 0, "p1" to 3), played(2))
+        point = null; playing = "p1" to 9; order = 1
         // Shuffle
         order = 4; add("p1", 5); assertNull(point); assertEquals(1, queue.size); queue.clear(); order = 0
         // Clearing the queue: still returns if a queued track is playing
@@ -507,6 +515,12 @@ class CoreTest {
             client().moveInQueue(from, to, (10..13).map { QueueItem("p1", it, emptyList()) })
             assertEquals((10..13).toMutableList().apply { add(to, removeAt(from)) } + 99, live.toList())
         }
+        live.clear(); live += listOf(10, 11)
+        client().enqueueNext("p1", 5)
+        assertEquals(listOf(5, 10, 11), live.toList())
+        live.clear()
+        client().enqueueNext("p1", 5)
+        assertEquals(listOf(5), live.toList())
         try { client().moveInQueue(0, 1, listOf(QueueItem("p1", 1, emptyList()))); fail() } catch (e: IOException) { }
     }
 

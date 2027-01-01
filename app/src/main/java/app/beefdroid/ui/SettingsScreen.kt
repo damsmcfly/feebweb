@@ -15,6 +15,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
+import app.beefdroid.PlayerWidget
 import app.beefdroid.R
 import app.beefdroid.Settings
 import app.beefdroid.core.FolderSetup
@@ -117,6 +118,14 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 switch(R.string.keep_screen_on, R.string.keep_screen_on_help, { Settings.keepScreenOn }) {
                     Settings.keepScreenOn = it
                     c.applyKeepScreenOn()
+                }
+                if (PlayerWidget.canBeAdded(c)) {
+                    val widget = RowView(c, hasIcon = false)
+                    widget.bind(c.getString(R.string.add_widget), c.getString(R.string.add_widget_help))
+                    widget.subtitle.maxLines = 3
+                    widget.background = c.rowBackground()
+                    widget.setOnClickListener { PlayerWidget.add(c) }
+                    put(widget, FILL)
                 }
                 heading(R.string.alphabet)
                 option(R.string.index_all, R.string.index_all_help, RadioButton(c), { Settings.indexAllScripts }) { Settings.indexAllScripts = true }

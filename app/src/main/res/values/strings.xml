@@ -32,6 +32,13 @@
     <string name="show_tracks">Show all tracks</string>
     <string name="nothing_here">Nothing here</string>
     <string name="search_library">Search titles, artists and albums in the whole library.</string>
+    <string name="plays_next">Plays next</string>
+    <string name="play_pause">Play or pause</string>
+    <string name="widget_description">Shows what is playing, with buttons for it</string>
+    <string name="widget_connect">Tap to connect</string>
+    <string name="widget_offline">Not connected</string>
+    <string name="add_widget">Add the widget to the home screen</string>
+    <string name="add_widget_help">Shows the cover and the track, with buttons for previous, play and next. Make it taller for a bigger cover.</string>
     <string name="random">Random</string>
     <string name="random_album">Random album</string>
     <string name="go_to_album">Go to album</string>
@@ -180,7 +187,7 @@
     <string name="move_down">Move down</string>
     <string name="bar_full">The bar is full. Remove an item first.</string>
     <string name="bar_reset">Reset to default</string>
-    <string name="display_help">Screen, alphabetical index</string>
+    <string name="display_help">Screen, widget, alphabetical index</string>
     <string name="playback_help">What happens with the queue</string>
     <string name="album_artwork_help">Covers in lists, corners, padding</string>
     <string name="appearance">Appearance</string>

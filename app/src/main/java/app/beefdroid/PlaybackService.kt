@@ -50,6 +50,10 @@ class PlaybackService : Service(), Player.Listener {
         Player.addListener(this)
         Player.acquire(this)
         update()
+        goForeground()
+    }
+
+    private fun goForeground() {
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
@@ -58,6 +62,8 @@ class PlaybackService : Service(), Player.Listener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Android expects this each time the widget starts the service, even if it is running already
+        goForeground()
         when (intent?.action) {
             PREVIOUS -> Player.run { it.previous() }
             TOGGLE -> Player.run { it.playPause() }
@@ -134,6 +140,7 @@ class PlaybackService : Service(), Player.Listener {
                 .build()
         )
         state?.volume?.let(::updateVolume)
+        if (online) PlayerWidget.show(this)
     }
 
     private fun scheduleQuit(delay: Long) {
@@ -211,9 +218,9 @@ class PlaybackService : Service(), Player.Listener {
     companion object {
         private const val CHANNEL = "player"
         private const val ID = 1
-        private const val PREVIOUS = "app.beefdroid.PREVIOUS"
-        private const val TOGGLE = "app.beefdroid.TOGGLE"
-        private const val NEXT = "app.beefdroid.NEXT"
+        const val PREVIOUS = "app.beefdroid.PREVIOUS"
+        const val TOGGLE = "app.beefdroid.TOGGLE"
+        const val NEXT = "app.beefdroid.NEXT"
         private const val CLOSE = "app.beefdroid.CLOSE"
         private const val PAUSED_TIMEOUT = 30 * 60_000L
         private const val IDLE_TIMEOUT = 5 * 60_000L

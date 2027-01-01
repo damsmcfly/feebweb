@@ -326,9 +326,16 @@ object Player {
         main.post { if (client === c) onError?.invoke(message) }
     }
 
-    fun enqueue(playlist: String, index: Int, done: () -> Unit) {
+    /** At the end of the queue, or with [next] in front of the others. */
+    fun enqueue(playlist: String, index: Int, next: Boolean = false, done: () -> Unit) {
         val back = Settings.returnAfterQueue
-        run(done) { if (back) it.enqueueAndReturn(playlist, index, Settings.returnPoint) { point -> Settings.returnPoint = point } else it.enqueue(playlist, index) }
+        run(done) {
+            when {
+                back -> it.enqueueAndReturn(playlist, index, Settings.returnPoint, next) { point -> Settings.returnPoint = point }
+                next -> it.enqueueNext(playlist, index)
+                else -> it.enqueue(playlist, index)
+            }
+        }
     }
 
     fun clearQueue() = run { it.clearQueueAndReturn(Settings.returnPoint) }
