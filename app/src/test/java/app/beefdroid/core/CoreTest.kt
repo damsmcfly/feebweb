@@ -548,6 +548,54 @@ class CoreTest {
         try { client().playRandomFolder(FsEntry("e", "/m/Empty", true), "Random album", null); fail() } catch (e: IOException) { }
     }
 
+    @Test fun queueAlbums() {
+        val queue = CopyOnWriteArrayList<Pair<String, Int>>()
+        var playing = "p1" to 2
+        var order = 0
+        var helper = 7
+        var size = 3
+        hooks["GET /api/query"] = {
+            reply("GET /api/query", """{"player":{"playbackState":"playing","activeItem":{"playlistId":"${playing.first}","index":${playing.second},"columns":["T"]},
+                "options":[{"id":"playbackOrder","name":"","type":"enum","value":$order,"enumNames":[]}]},
+                "playlists":[{"id":"p1","title":"Main","itemCount":10},{"id":"p9","title":"Queued","itemCount":$helper}],
+                "playQueue":[${queue.joinToString { """{"playlistId":"${it.first}","itemIndex":${it.second},"columns":[]}""" }}]}""")
+        }
+        fun number(name: String) = Regex(""""$name":(\d+)""").find(requests.last())!!.groupValues[1].toInt()
+        hooks["POST /api/playqueue/add"] = { queue += Regex(""""plref":"(\w+)"""").find(requests.last())!!.groupValues[1] to number("itemIndex") }
+        hooks["POST /api/playqueue/remove"] = { queue.removeAt(number("queueIndex")) }
+        hooks["POST /api/playlists/p9/items/add"] = {
+            assertTrue("\"async\":false" in requests.last())
+            if ("\"replace\":true" in requests.last()) helper = 0
+            helper += size
+        }
+        hooks["POST /api/playlists/p9/items/remove"] = { helper -= org.json.JSONObject(requests.last().substringAfter("remove ")).getJSONArray("items").length() }
+        for (path in listOf("playqueue/add", "playqueue/remove", "playlists/p9/items/add", "playlists/p9/items/remove")) reply("POST /api/$path", "", 204)
+        var point: ReturnPoint? = null
+        fun add(next: Boolean, goBack: Boolean = true) = client().enqueueFolder("/m/a", "Queued", next, goBack, point) { point = it }
+        fun new(vararg i: Int) = i.map { "p9" to it }
+
+        // What was there before isn't needed anymore
+        assertEquals(3, add(next = true))
+        assertEquals(new(0, 1, 2) + ("p1" to 3), queue.toList())
+        size = 2; add(next = false)
+        assertEquals(new(0, 1, 2, 3, 4) + ("p1" to 3), queue.toList())
+        size = 1; add(next = true)
+        assertEquals(new(5, 0, 1, 2, 3, 4) + ("p1" to 3), queue.toList())
+        // Too many: everything as before
+        size = 500
+        try { add(next = true); fail() } catch (e: IOException) { assertTrue(e.message!!, "500" in e.message!!) }
+        assertEquals(6, helper); assertEquals(7, queue.size)
+        size = 0
+        try { add(next = true); fail() } catch (e: IOException) { }
+        // With shuffle it has to get back to the right playlist, and with "repeat track" to the track
+        size = 1; queue.clear(); point = null; order = 4; add(next = true)
+        assertEquals("p9" to 0, queue[0]); assertEquals("p1", queue[1].first); assertEquals(2, queue.size)
+        queue.clear(); point = null; order = 2; add(next = false)
+        assertEquals(new(0) + ("p1" to 2), queue.toList())
+        queue.clear(); point = null; add(next = true, goBack = false)
+        assertEquals(new(0), queue.toList())
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

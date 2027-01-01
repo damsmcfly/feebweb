@@ -200,6 +200,10 @@ class MainActivity : Activity(), Player.Listener {
 
     fun isShowing(s: Screen) = started && screen === s
 
+    fun toastQueued(count: Int, next: Boolean) {
+        val tracks = resources.getQuantityString(R.plurals.tracks, count, count)
+        toast(getString(if (next) R.string.plays_next else R.string.added_to_queue) + " · " + tracks)
+    }
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 

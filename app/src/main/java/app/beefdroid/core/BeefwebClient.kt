@@ -158,12 +158,12 @@ class BeefwebClient(val server: Server) {
         post("api/playlists/${path(playlist)}/items/remove", JSONObject().put("items", JSONArray().put(index)))
 
     /** If it is going to [play], that ends the return to [known] as well. */
-    fun addFiles(playlist: String, path: String, replace: Boolean, play: Boolean, known: ReturnPoint? = null) {
+    fun addFiles(playlist: String, path: String, replace: Boolean, play: Boolean, known: ReturnPoint? = null, wait: Boolean = false) {
         if (play) dropReturn(known)
         post(
             "api/playlists/${path(playlist)}/items/add",
-            // Adding a big folder takes a while: let the player finish in the background
-            JSONObject().put("items", JSONArray().put(path)).put("replace", replace).put("play", play).put("async", true)
+            // Adding a big folder takes a while: let the player finish in the background, unless we have to [wait] for it
+            JSONObject().put("items", JSONArray().put(path)).put("replace", replace).put("play", play).put("async", !wait)
         )
     }
 
@@ -234,10 +234,54 @@ class BeefwebClient(val server: Server) {
         if (items.any { it.playlistId.isEmpty() || it.itemIndex < 0 }) throw IOException("The queue contains a track which is no longer in a playlist")
     }
 
-    /** Puts a track in front of the others in the queue. */
-    fun enqueueNext(playlist: String, index: Int) {
+    /** Puts tracks in front of the others in the queue. */
+    fun enqueueNext(tracks: List<QueueItem>) = synchronized(queueLock) {
         val before = queue()
-        replaceQueue(before, listOf(QueueItem(playlist, index, emptyList())) + before, 0)
+        replaceQueue(before, tracks + before, 0)
+    }
+
+    fun enqueueNext(playlist: String, index: Int) = enqueueNext(listOf(QueueItem(playlist, index, emptyList())))
+
+    /** Longer operations on the queue must not get mixed up. */
+    private val queueLock = Any()
+
+    /**
+     * Queues tracks which aren't in any playlist yet, which the player needs. So [add] puts them into the one called
+     * [helper]; it gets its id, and whether to replace what is in there, as that isn't needed anymore.
+     * For [next] and [decided] see [enqueueAndReturn]; without [goBack] the playlist isn't returned to.
+     */
+    fun enqueueNew(
+        helper: String, next: Boolean, goBack: Boolean, known: ReturnPoint?, decided: (ReturnPoint?) -> Unit,
+        add: (BeefwebClient, String, Boolean) -> Unit
+    ): Int = synchronized(queueLock) {
+        val now = query(player = true, playlists = true, queue = true)
+        val playlist = now.playlists.orEmpty().find { it.title == helper } ?: addPlaylist(helper)
+        val isBusy = now.player?.item?.playlistId == playlist.id || now.queue.orEmpty().any { it.playlistId == playlist.id }
+        val before = if (isBusy) playlist.itemCount else 0
+        add(this, playlist.id, !isBusy)
+        val after = query(player = false, playlists = true, queue = false).playlists.orEmpty().find { it.id == playlist.id }?.itemCount ?: 0
+        val count = after - before
+        if (count <= 0) throw IOException("No music found here")
+        if (count > MAX_QUEUED) {
+            post("api/playlists/${path(playlist.id)}/items/remove", JSONObject().put("items", JSONArray((before until after).toList())))
+            throw IOException("$count tracks are too many for the queue. It takes up to $MAX_QUEUED at once.")
+        }
+        val tracks = (before until after).map { QueueItem(playlist.id, it, emptyList()) }
+        when {
+            goBack -> enqueueAndReturn(tracks, known, next, isElsewhere = true, decided = decided)
+            next -> enqueueNext(tracks)
+            else -> for (t in tracks) enqueue(t.playlistId, t.itemIndex)
+        }
+        count
+    }
+
+    fun enqueueFolder(path: String, helper: String, next: Boolean, goBack: Boolean, known: ReturnPoint?, decided: (ReturnPoint?) -> Unit) =
+        enqueueNew(helper, next, goBack, known, decided) { c, id, replace -> c.addFiles(id, path, replace, play = false, wait = true) }
+
+    fun enqueueFromLibrary(filter: LibraryFilter, helper: String, next: Boolean, goBack: Boolean, known: ReturnPoint?, decided: (ReturnPoint?) -> Unit): Int {
+        val count = if (filter.ref == null) libraryTracks(filter, 0, 1).totalCount else 1
+        if (count > MAX_QUEUED) throw IOException("$count tracks are too many for the queue. It takes up to $MAX_QUEUED at once.")
+        return enqueueNew(helper, next, goBack, known, decided) { c, id, replace -> c.addFromLibrary(id, filter, replace, play = false) }
     }
 
     /** Whether the next track belongs to another album, or there is none. False if that can't be known. */
@@ -277,32 +321,41 @@ class BeefwebClient(val server: Server) {
      * the queue. [known] is the result of the previous call; the new one is null if there is nowhere to return.
      * [decided] gets it before the queue changes. With [next] the track goes in front of the others.
      */
-    fun enqueueAndReturn(playlist: String, index: Int, known: ReturnPoint?, next: Boolean = false, decided: (ReturnPoint?) -> Unit = {}): ReturnPoint? {
+    fun enqueueAndReturn(playlist: String, index: Int, known: ReturnPoint?, next: Boolean = false, decided: (ReturnPoint?) -> Unit = {}) =
+        enqueueAndReturn(listOf(QueueItem(playlist, index, emptyList())), known, next, false, decided)
+
+    /** [isElsewhere] is for tracks of a playlist which should never go on by itself, not even with shuffle. */
+    private fun enqueueAndReturn(
+        tracks: List<QueueItem>, known: ReturnPoint?, next: Boolean, isElsewhere: Boolean, decided: (ReturnPoint?) -> Unit
+    ): ReturnPoint? = synchronized(queueLock) {
         val now = query(player = true, playlists = true, queue = true)
         val queue = now.queue.orEmpty()
         val old = known?.takeIf { it.matches(queue.lastOrNull()) }
         val waiting = if (old == null) queue else queue.dropLast(1)
-        val track = QueueItem(playlist, index, emptyList())
         val isFirst = next && waiting.isNotEmpty()
-        val real = if (isFirst) listOf(track) + waiting else waiting + track
+        val real = if (isFirst) tracks + waiting else waiting + tracks
         if (isFirst) checkQueue(real)
-        val point = returnPoint(now, old, real)
+        val point = returnPoint(now, old, real, isElsewhere)
         decided(point)
         if (isFirst) {
             replaceQueue(queue, real + listOfNotNull(point?.let { QueueItem(it.playlistId, it.index, emptyList()) }), 0)
-            return point
+            return@synchronized point
         }
         if (old != null) removeFromQueue(queue.lastIndex)
-        enqueue(playlist, index)
+        for (t in tracks) enqueue(t.playlistId, t.itemIndex)
         if (point != null) enqueue(point.playlistId, point.index)
-        return point
+        point
     }
 
-    private fun returnPoint(now: Update, old: ReturnPoint?, queue: List<QueueItem>): ReturnPoint? {
+    private fun returnPoint(now: Update, old: ReturnPoint?, queue: List<QueueItem>, isElsewhere: Boolean): ReturnPoint? {
         val options = now.player?.options.orEmpty()
-        // With shuffle there is no particular track to go back to
-        if (old == null && !options.all { it.isInOrder }) return null
         val item = now.player?.item
+        // With shuffle there is no particular track to go back to, but it has to be the right playlist
+        if (old == null && !options.all { it.isInOrder }) {
+            val size = now.playlists?.find { it.id == item?.playlistId }?.itemCount ?: 0
+            if (!isElsewhere || item == null || item.index < 0 || size == 0 || queue.any { it.playlistId == item.playlistId }) return null
+            return ReturnPoint(item.playlistId, if (options.any { it.repeatsTrack }) item.index else Random.nextInt(size))
+        }
         val start = old ?: item?.takeIf { it.index >= 0 }?.let { ReturnPoint(it.playlistId, it.index + 1) } ?: return null
         val count = now.playlists?.find { it.id == start.playlistId }?.itemCount ?: return null
         var next = start.index
@@ -657,6 +710,8 @@ class BeefwebClient(val server: Server) {
         private const val EVENT_TIMEOUT = 40_000
         private const val STEP_TIMEOUT = 1_500_000_000L
         private const val MAX_STEPS = 300
+        /** Each one takes a request of its own. */
+        private const val MAX_QUEUED = 200
         private const val FOLDER_DEPTH = 2
         private const val MAX_VISITED = 13
         private val DISC = Regex("(cd|dvd|disc|disk|disque|vinyl|lp)[ _.-]*(\\d+|[a-d])\\b.*", RegexOption.IGNORE_CASE)

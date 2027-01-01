@@ -180,6 +180,8 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         activity.menu(
             entry.name + " → " + playlist.title,
             R.string.add_and_play to { add(replace = false, play = true) },
+            R.string.play_next to { Player.enqueueFolder(entry.path, next = true) { activity.toastQueued(it, true) } },
+            R.string.add_to_queue to { Player.enqueueFolder(entry.path, next = false) { activity.toastQueued(it, false) } },
             R.string.add_to_playlist to { add(replace = false, play = false) },
             R.string.replace_and_play to {
                 activity.confirm(activity.getString(R.string.replace_question, playlist.title), R.string.replace) { add(replace = true, play = true) }

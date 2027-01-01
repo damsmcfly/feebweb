@@ -10,6 +10,7 @@ import android.os.SystemClock
 import app.beefdroid.core.ActiveItem
 import app.beefdroid.core.ApiException
 import app.beefdroid.core.BeefwebClient
+import app.beefdroid.core.LibraryFilter
 import app.beefdroid.core.Playback
 import app.beefdroid.core.PlayerState
 import app.beefdroid.core.Playlist
@@ -337,6 +338,15 @@ object Player {
             }
         }
     }
+
+    /** The same for a folder or file which doesn't have to be in a playlist. [done] gets the number of tracks. */
+    fun enqueueFolder(path: String, next: Boolean, done: (Int) -> Unit) = load({
+        it.enqueueFolder(path, strings.getString(R.string.queued_playlist), next, Settings.returnAfterQueue, Settings.returnPoint) { p -> Settings.returnPoint = p }
+    }, done)
+
+    fun enqueueFromLibrary(filter: LibraryFilter, next: Boolean, done: (Int) -> Unit) = load({
+        it.enqueueFromLibrary(filter, strings.getString(R.string.queued_playlist), next, Settings.returnAfterQueue, Settings.returnPoint) { p -> Settings.returnPoint = p }
+    }, done)
 
     fun clearQueue() = run { it.clearQueueAndReturn(Settings.returnPoint) }
 

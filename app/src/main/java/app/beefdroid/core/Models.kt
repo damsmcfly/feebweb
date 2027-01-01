@@ -76,6 +76,8 @@ data class PlayerOption(val id: String, val name: String, val enumNames: List<St
         else -> false
     }
 
+    val repeatsTrack get() = (id == "playbackOrder" || id == Parse.LEGACY_MODE) && value == 2
+
     val valueName get() = if (enumNames == null) (if (value != 0) "On" else "Off") else enumNames.getOrElse(value) { "" }
 }
 

@@ -32,6 +32,8 @@
     <string name="show_tracks">Show all tracks</string>
     <string name="nothing_here">Nothing here</string>
     <string name="search_library">Search titles, artists and albums in the whole library.</string>
+    <!-- The name of a playlist -->
+    <string name="queued_playlist">Queued</string>
     <string name="plays_next">Plays next</string>
     <string name="play_pause">Play or pause</string>
     <string name="widget_description">Shows what is playing, with buttons for it</string>
