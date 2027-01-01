@@ -18,12 +18,15 @@ The Albums, Artists, Genres, Composers, Recently added and Search views, and cov
 library support: [damsmcfly/beefweb](https://github.com/damsmcfly/beefweb/tree/library). Everything else works
 with the official one too.
 
+## Releases
+
+Publish a release on GitHub with a tag like `v2.22`, the same number as `versionName`. The "Release" workflow
+builds the APK and attaches it. The app finds it under Settings > Update.
+
 ## Building the APK
 
 **With GitHub:** put this folder in a repository. The "Build APK" workflow runs on every push; download
 `rimokon-apk` from the finished run on the Actions tab, unzip it and open the APK on the phone.
-
-The app was called Rimokon at first, and its package is still `app.rimokon`, so that updates install over it.
 
 **With Android Studio:** open this folder and press Run.
 

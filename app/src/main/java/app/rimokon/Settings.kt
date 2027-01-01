@@ -173,6 +173,20 @@ object Settings {
         get() = prefs.getBoolean("covers_explained", false)
         set(value) = prefs.edit().putBoolean("covers_explained", value).apply()
 
+    /** Whether to look for a new version of the app once a day. */
+    var checkUpdates: Boolean
+        get() = prefs.getBoolean("check_updates", true)
+        set(value) = prefs.edit().putBoolean("check_updates", value).apply()
+
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("last_update_check", 0)
+        set(value) = prefs.edit().putLong("last_update_check", value).apply()
+
+    /** The version which the user doesn't want to hear about again. */
+    var skippedUpdate: String?
+        get() = prefs.getString("skipped_update", null)
+        set(value) = prefs.edit().putString("skipped_update", value).apply()
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", false)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()

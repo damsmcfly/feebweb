@@ -2,6 +2,7 @@ package app.rimokon.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -13,6 +14,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.net.Uri
 import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
@@ -31,6 +33,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import app.rimokon.Player
 import app.rimokon.R
 import app.rimokon.Settings
@@ -354,6 +357,12 @@ fun Activity.choose(title: String, names: List<String>, selected: Int, chosen: (
 
 fun Activity.share(text: String) =
     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+
+fun Activity.openLink(url: String) = try {
+    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+} catch (e: ActivityNotFoundException) {
+    Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show()
+}
 
 fun Activity.explain(title: Int, message: String, action: Int, chosen: () -> Unit) {
     if (!usable) return

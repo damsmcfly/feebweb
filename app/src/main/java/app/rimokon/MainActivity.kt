@@ -159,6 +159,8 @@ class MainActivity : Activity(), Player.Listener {
         if (Player.connection == Player.Connection.ON) playlistsScreen.refreshSoon()
         showScreen()
         PlaybackService.startIfUseful(this)
+        // Not while everything else is loading
+        window.decorView.postDelayed({ if (started) Updates.checkIfDue(this) }, 4000)
     }
 
     override fun onStop() {

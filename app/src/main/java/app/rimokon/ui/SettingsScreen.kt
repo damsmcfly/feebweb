@@ -18,10 +18,12 @@ import app.rimokon.Player
 import app.rimokon.PlayerWidget
 import app.rimokon.R
 import app.rimokon.Settings
+import app.rimokon.Updates
 import app.rimokon.core.FolderSetup
 import app.rimokon.core.LibraryInfo
 import app.rimokon.core.Outputs
 import app.rimokon.core.Palette
+import app.rimokon.core.Release
 
 class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val server = RowView(activity)
@@ -49,7 +51,10 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         STARTUP(R.drawable.ic_home, R.string.startup, R.string.startup_help),
         PLAYBACK(R.drawable.ic_queue, R.string.playback, R.string.playback_help),
         DISPLAY(R.drawable.ic_phone, R.string.display, R.string.display_help),
-        LEFT_HANDED(R.drawable.ic_hand, R.string.left_handed, R.string.left_handed_help)
+        LEFT_HANDED(R.drawable.ic_hand, R.string.left_handed, R.string.left_handed_help),
+        UPDATE(R.drawable.ic_update, R.string.update, R.string.update_help),
+        DONATE(R.drawable.ic_heart, R.string.donate, R.string.donate_help),
+        ABOUT(R.drawable.ic_info, R.string.about, R.string.about_help)
     }
 
     /** The section which is open, or null for the list of them. Takes effect with [show]. */
@@ -147,6 +152,44 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 switch(R.string.left_rows, R.string.left_rows_help, { Settings.rowButtonsLeft }) { Settings.rowButtonsLeft = it }
                 switch(R.string.left_player, R.string.left_player_help, { Settings.smallPlayerLeft }) { Settings.smallPlayerLeft = it }
             }
+            Section.UPDATE -> {
+                val check = RowView(c, hasIcon = false)
+                fun show(text: String) = check.bind(c.getString(R.string.check_now), text)
+                show(c.getString(R.string.version, Updates.installed(c)))
+                check.subtitle.maxLines = 3
+                check.background = c.rowBackground()
+                check.setOnClickListener {
+                    show(c.getString(R.string.loading))
+                    Updates.check(c) { release, text ->
+                        show(c.getString(R.string.version_state, c.getString(R.string.version, Updates.installed(c)), c.getString(text)))
+                        if (release != null) Updates.offer(c, release)
+                    }
+                }
+                put(check, FILL)
+                switch(R.string.auto_update, R.string.auto_update_help, { Settings.checkUpdates }) { Settings.checkUpdates = it }
+                link(R.string.all_versions, 0, "${Release.PROJECT}/releases")
+            }
+            Section.DONATE -> {
+                text(R.string.donate_text)
+                link(R.string.kofi, R.string.kofi_help, KOFI)
+                link(R.string.paypal, R.string.paypal_help, PAYPAL)
+            }
+            Section.ABOUT -> {
+                put(c.label(24f, bold = true).apply { setText(R.string.app_name); gravity = Gravity.CENTER }, FILL).setPadding(0, c.dp(12), 0, 0)
+                put(c.label(13f, R.color.text_dim).apply { text = c.getString(R.string.version, Updates.installed(c)); gravity = Gravity.CENTER }, FILL)
+                text(R.string.about_tagline)
+                text(R.string.copyright)
+                link(R.string.project, R.string.project_help, Release.PROJECT)
+                link(R.string.website, 0, "https://www.sweeep.fr")
+                heading(R.string.built_on)
+                link(R.string.beefweb, R.string.beefweb_help, "https://github.com/hyperblast/beefweb")
+                link(R.string.extended_beefweb, R.string.extended_beefweb_help, "https://github.com/damsmcfly/beefweb/tree/library")
+                link(R.string.foobar, R.string.foobar_help, "https://www.foobar2000.org")
+                heading(R.string.color_themes)
+                link(R.string.monokai, R.string.monokai_help, "https://monokai.pro")
+                link(R.string.gruvbox, R.string.gruvbox_help, "https://github.com/morhetz/gruvbox")
+                text(R.string.unofficial)
+            }
             Section.PLAYBACK -> {
                 switch(R.string.return_after_queue, R.string.return_after_queue_help, { Settings.returnAfterQueue }) { Settings.returnAfterQueue = it }
                 switch(R.string.keep_ahead, R.string.keep_ahead_help, { Settings.keepQueuedAhead }) { Settings.keepQueuedAhead = it }
@@ -191,6 +234,22 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 accents(this)
             }
         }
+    }
+
+    private fun LinearLayout.text(text: Int) {
+        put(context.label(15f, lines = 30).apply { setText(text) }, FILL)
+            .setPadding(context.dp(MARGIN), context.dp(12), context.dp(MARGIN), context.dp(12))
+    }
+
+    /** A row which opens a page in the browser. */
+    private fun LinearLayout.link(title: Int, help: Int, url: String) {
+        val row = RowView(context, hasIcon = false)
+        row.bind(context.getString(title), if (help == 0) "" else context.getString(help))
+        row.subtitle.maxLines = 3
+        row.background = context.rowBackground()
+        row.put(context.icon(R.drawable.ic_open, R.color.text_dim), 32, 32)
+        row.setOnClickListener { activity.openLink(url) }
+        put(row, FILL)
     }
 
     private fun LinearLayout.heading(text: Int) {
@@ -462,5 +521,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     private companion object {
         const val COLUMNS = 5
+        const val KOFI = "https://ko-fi.com/damsmcfly"
+        const val PAYPAL = "https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=daaams%40laposte.net&currency_code=EUR&item_name=Rimokon%20beer%20fund"
     }
 }

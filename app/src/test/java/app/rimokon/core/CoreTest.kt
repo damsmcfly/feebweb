@@ -717,4 +717,22 @@ class CoreTest {
         assertEquals("3:05", formatTime(185.9))
         assertEquals("1:01:01", formatTime(3661.0))
     }
+
+    @Test fun comparesVersions() {
+        assertTrue(Release.isNewer("2.10", "2.9"))
+        assertTrue(Release.isNewer("2.22.1", "2.22"))
+        assertTrue(!Release.isNewer("2.22", "2.22.0"))
+        assertTrue(!Release.isNewer("2.9", "2.10"))
+    }
+
+    @Test fun readsReleases() {
+        val page = "${Release.PROJECT}/releases/tag/v2.30"
+        val apk = "${Release.PROJECT}/releases/download/v2.30/rimokon.apk"
+        fun json(asset: String) = """{"tag_name":"v2.30","html_url":"$page","assets":[$asset]}"""
+        assertEquals("2.30", Release.parse(json(""))!!.version)
+        assertEquals(page, Release.parse(json(""))!!.url)
+        assertEquals(apk, Release.parse(json("""{"name":"rimokon.apk","browser_download_url":"$apk"}"""))!!.url)
+        assertEquals(page, Release.parse(json("""{"name":"x.apk","browser_download_url":"https://example.com/x.apk"}"""))!!.url)
+        assertNull(Release.parse("{}"))
+    }
 }
