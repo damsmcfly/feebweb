@@ -10,11 +10,12 @@ Needs Android 8.0 or later, and [Rimokon Server](https://github.com/damsmcfly/ri
 computer (a plugin for foobar2000).
 
 <p>
-  <img src="docs/screenshots/playing.png" alt="Playing" width="19%">
-  <img src="docs/screenshots/recently-added.png" alt="Recently added" width="19%">
-  <img src="docs/screenshots/bottom-bar.png" alt="Choosing the bottom bar" width="19%">
-  <img src="docs/screenshots/themes.png" alt="Color themes" width="19%">
-  <img src="docs/screenshots/playing-light.png" alt="Playing, in light mode" width="19%">
+  <img src="docs/screenshots/playing.png" alt="Playing" width="31%">
+  <img src="docs/screenshots/recently-added.png" alt="Recently added" width="31%">
+  <img src="docs/screenshots/bottom-bar.png" alt="Choosing the bottom bar" width="31%">
+  <img src="docs/screenshots/settings.png" alt="Settings" width="31%">
+  <img src="docs/screenshots/themes.png" alt="Color themes" width="31%">
+  <img src="docs/screenshots/playing-light.png" alt="Playing, in light mode" width="31%">
 </p>
 
 ## Features
