@@ -20,8 +20,14 @@
     <string name="alphabet">Alphabetical index</string>
     <string name="show_index">Show the index</string>
     <string name="show_index_help">Letters beside long lists. Slide over them to move through the list quickly.</string>
-    <string name="index_right">On the right</string>
-    <string name="index_left">On the left</string>
+    <string name="left_handed">Left-handed mode</string>
+    <string name="left_handed_help">What moves to the left side</string>
+    <string name="left_intro">Moves things to the left, where the thumb of your left hand can reach them.</string>
+    <string name="left_index_help">The letters beside long lists.</string>
+    <string name="left_rows">Buttons of each row</string>
+    <string name="left_rows_help">The + in albums, artists and folders, and the cross in the queue.</string>
+    <string name="left_player">Buttons of the small player</string>
+    <string name="left_player_help">Previous, play and next. The cover moves to the right.</string>
     <string name="index_all">All scripts</string>
     <string name="index_all_help">#, A to Z, then one sign for each other script, such as Я, あ or 漢.</string>
     <string name="index_latin">Latin letters only</string>

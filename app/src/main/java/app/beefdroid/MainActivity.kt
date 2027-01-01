@@ -83,6 +83,7 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var miniPlayer: LinearLayout
     private lateinit var hint: View
     private var hasHint = false
+    private var isMiniLeft = false
     private lateinit var miniCover: CoverView
     private lateinit var miniTitle: TextView
     private lateinit var miniArtist: TextView
@@ -410,7 +411,22 @@ class MainActivity : Activity(), Player.Listener {
         hint.visibility = if (hasHint && page == null) View.VISIBLE else View.GONE
     }
 
+    /** The cover and the buttons change sides for the left hand. The buttons keep their order. */
+    private fun arrangeMiniPlayer() {
+        if (isMiniLeft == Settings.smallPlayerLeft) return
+        isMiniLeft = Settings.smallPlayerLeft
+        val views = List(miniPlayer.childCount) { miniPlayer.getChildAt(it) }
+        val texts = views.first { it is LinearLayout }
+        val buttons = views.filter { it !== texts && it !== miniCover }
+        miniPlayer.removeAllViews()
+        for (v in if (isMiniLeft) buttons + texts + miniCover else listOf(miniCover, texts) + buttons) miniPlayer.addView(v)
+        val (near, far) = dp(12) to dp(4)
+        texts.setPadding(if (isMiniLeft) far else near, 0, if (isMiniLeft) near else far, 0)
+        miniPlayer.setPadding(if (isMiniLeft) 0 else dp(MARGIN), dp(6), if (isMiniLeft) dp(MARGIN) else 0, dp(6))
+    }
+
     private fun showMiniPlayer() {
+        arrangeMiniPlayer()
         showHint()
         val state = Player.state
         val item = state?.item

@@ -155,6 +155,14 @@ object Settings {
         get() = prefs.getBoolean("index_left", false)
         set(value) = prefs.edit().putBoolean("index_left", value).apply()
 
+    var rowButtonsLeft: Boolean
+        get() = prefs.getBoolean("row_buttons_left", false)
+        set(value) = prefs.edit().putBoolean("row_buttons_left", value).apply()
+
+    var smallPlayerLeft: Boolean
+        get() = prefs.getBoolean("small_player_left", false)
+        set(value) = prefs.edit().putBoolean("small_player_left", value).apply()
+
     /** Whether the alphabetical index has an entry for each script besides Latin. */
     var indexAllScripts: Boolean
         get() = prefs.getBoolean("index_all_scripts", false)

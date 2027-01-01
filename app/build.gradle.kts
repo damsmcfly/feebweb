@@ -11,8 +11,8 @@ android {
         applicationId = "app.beefdroid"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50
-        versionName = "2.17"
+        versionCode = 51
+        versionName = "2.18"
     }
 
     signingConfigs {

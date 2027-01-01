@@ -33,6 +33,7 @@ import android.widget.Switch
 import android.widget.TextView
 import app.beefdroid.Player
 import app.beefdroid.R
+import app.beefdroid.Settings
 import app.beefdroid.core.Colors
 import app.beefdroid.core.Playback
 
@@ -260,7 +261,21 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
         }
     }
 
+    /** Whether [button] goes to the left if the user wants that. */
+    var followsHand = extra == 0
+    private var isLeft = false
+
+    private fun arrange() {
+        val b = button ?: return
+        isLeft = !isLeft
+        removeView(b)
+        // The handle stays at the edge, where it can be dragged
+        addView(b, if (!isLeft) childCount else if (handle != null) 1 else 0)
+        setPadding(if (isLeft && handle == null) 0 else context.dp(MARGIN), paddingTop, if (isLeft) context.dp(MARGIN) else 0, paddingBottom)
+    }
+
     fun bind(titleText: String, subtitleText: String, sideText: String = "", iconImage: Int = 0, active: Boolean = false) {
+        if ((followsHand && Settings.rowButtonsLeft) != isLeft) arrange()
         // May have been used for a row which was dragged, see DragFrame
         alpha = 1f
         translationY = 0f

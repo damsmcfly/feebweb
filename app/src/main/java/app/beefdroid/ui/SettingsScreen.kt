@@ -46,6 +46,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         STARTUP(R.drawable.ic_home, R.string.startup, R.string.startup_help),
         BAR(R.drawable.ic_bar, R.string.bar, R.string.bar_section_help),
         DISPLAY(R.drawable.ic_phone, R.string.display, R.string.display_help),
+        LEFT_HANDED(R.drawable.ic_hand, R.string.left_handed, R.string.left_handed_help),
         PLAYBACK(R.drawable.ic_queue, R.string.playback, R.string.playback_help),
         ARTWORK(R.drawable.ic_album, R.string.album_artwork, R.string.album_artwork_help),
         APPEARANCE(R.drawable.ic_palette, R.string.appearance, R.string.appearance_help)
@@ -131,9 +132,6 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 }
                 heading(R.string.alphabet)
                 switch(R.string.show_index, R.string.show_index_help, { Settings.showIndex }) { Settings.showIndex = it }
-                val side = segments(listOf(R.string.index_right, R.string.index_left), { if (Settings.indexLeft) 1 else 0 }) { Settings.indexLeft = it == 1 }
-                (side.layoutParams as LinearLayout.LayoutParams).leftMargin = c.dp(MARGIN + 24)
-                refreshers += { side.visibility = if (Settings.showIndex) View.VISIBLE else View.GONE }
                 val scripts = listOf(
                     option(R.string.index_all, R.string.index_all_help, RadioButton(c), { Settings.indexAllScripts }) { Settings.indexAllScripts = true },
                     option(R.string.index_latin, R.string.index_latin_help, RadioButton(c), { !Settings.indexAllScripts }) { Settings.indexAllScripts = false }
@@ -142,6 +140,12 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                     row.setPadding(c.dp(MARGIN + 24), row.paddingTop, row.paddingRight, row.paddingBottom)
                     refreshers += { row.visibility = if (Settings.showIndex) View.VISIBLE else View.GONE }
                 }
+            }
+            Section.LEFT_HANDED -> {
+                put(c.label(13f, R.color.text_dim, lines = 4).apply { setText(R.string.left_intro) }, FILL).setPadding(c.dp(MARGIN), c.dp(4), c.dp(MARGIN), c.dp(8))
+                switch(R.string.alphabet, R.string.left_index_help, { Settings.indexLeft }) { Settings.indexLeft = it }
+                switch(R.string.left_rows, R.string.left_rows_help, { Settings.rowButtonsLeft }) { Settings.rowButtonsLeft = it }
+                switch(R.string.left_player, R.string.left_player_help, { Settings.smallPlayerLeft }) { Settings.smallPlayerLeft = it }
             }
             Section.PLAYBACK -> {
                 switch(R.string.return_after_queue, R.string.return_after_queue_help, { Settings.returnAfterQueue }) { Settings.returnAfterQueue = it }
@@ -210,7 +214,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     /** Buttons in one piece, of which one is chosen. */
-    private fun LinearLayout.segments(titles: List<Int>, selected: () -> Int, tapped: (Int) -> Unit): View {
+    private fun LinearLayout.segments(titles: List<Int>, selected: () -> Int, tapped: (Int) -> Unit) {
         val buttons = titles.mapIndexed { i, title ->
             context.label(14f).apply {
                 setText(title)
@@ -233,7 +237,6 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         }
         put(group, FILL)
         (group.layoutParams as LinearLayout.LayoutParams).setMargins(context.dp(MARGIN), context.dp(4), context.dp(MARGIN), context.dp(4))
-        return group
     }
 
     private fun LinearLayout.switch(title: Int, help: Int, isOn: () -> Boolean, changed: (Boolean) -> Unit) =

@@ -63,6 +63,7 @@ class BarEditor(private val activity: MainActivity) : LinearLayout(activity) {
     }
 
     private fun row(item: BarItem, button: Int, action: Int, clicked: () -> Unit) = RowView(activity, button).apply {
+        followsHand = false
         val name = activity.getString(item.title)
         subtitle.maxLines = 3
         bind(name, if (item == BarItem.MEDIA) activity.getString(R.string.bar_media_help) else "", "", item.icon)
