@@ -19,6 +19,8 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
+import app.beefdroid.core.ApiException
+import app.beefdroid.core.LibraryFilter
 import app.beefdroid.core.Playback
 import app.beefdroid.core.Playlist
 import app.beefdroid.core.Server
@@ -50,6 +52,7 @@ import app.beefdroid.ui.row
 import app.beefdroid.ui.show
 import app.beefdroid.ui.tabBackground
 import app.beefdroid.ui.tint
+import java.io.IOException
 
 class MainActivity : Activity(), Player.Listener {
     /** An item of the bottom bar. */
@@ -67,6 +70,8 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var status: TextView
     private lateinit var light: GradientDrawable
     private lateinit var retry: View
+    private lateinit var sleepButton: ImageView
+    private lateinit var sleepText: TextView
     private lateinit var miniPlayer: LinearLayout
     private lateinit var miniCover: CoverView
     private lateinit var miniTitle: TextView
@@ -87,7 +92,10 @@ class MainActivity : Activity(), Player.Listener {
     /** The playlist shown on the playlists tab. */
     val selectedPlaylist: Playlist? get() = playlistsScreen.playlist
 
-    private val screen get() = page ?: screenOf(selected)
+    private val screen get() = page ?: visit ?: screenOf(selected)
+
+    /** An artist or album which was opened from a track, on top of the current tab. */
+    private var visit: Screen? = null
 
     private fun screenOf(item: BarItem): Screen = when (item) {
         BarItem.PLAYING -> playingScreen
@@ -161,6 +169,7 @@ class MainActivity : Activity(), Player.Listener {
         when {
             screen.back() -> {}
             page != null && Player.server != null -> closePage()
+            page == null && visit != null -> leaveVisit()
             page == null && selected !in Settings.barItems -> select(previous?.takeIf { it in Settings.barItems } ?: Settings.startTab)
             // Back to where the app starts, before leaving it
             page == null && !Settings.resumeTab && selected != Settings.startTab -> select(Settings.startTab)
@@ -188,6 +197,7 @@ class MainActivity : Activity(), Player.Listener {
 
     fun isShowing(s: Screen) = started && screen === s
 
+    fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     /** Shows the bottom bar as it is in the settings now. */
@@ -200,6 +210,33 @@ class MainActivity : Activity(), Player.Listener {
     fun applyKeepScreenOn() {
         if (Settings.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** What the library has of [artist]. The back button leads back to where this was called. */
+    fun openArtist(artist: String) = visit(BarItem.ARTISTS, LibraryFilter(artist = artist))
+    fun openAlbum(artist: String, album: String) = visit(BarItem.ALBUMS, LibraryFilter(artist = artist, album = album))
+
+    private fun visit(kind: BarItem, filter: LibraryFilter) {
+        if (isDestroyed) return
+        visit = LibraryScreen(this, kind, filter, ::leaveVisit)
+        showScreen()
+    }
+
+    private fun leaveVisit() {
+        visit = null
+        showScreen()
+    }
+
+    fun playRandomAlbum(filter: LibraryFilter = LibraryFilter()) {
+        val playlist = getString(R.string.random_album)
+        Player.load({ c ->
+            try {
+                c.playRandomAlbum(filter, playlist, Settings.returnPoint)
+            } catch (e: ApiException) {
+                // The official version has no library
+                if (e.status == 404) throw IOException(getString(R.string.library_missing)) else throw e
+            }
+        }, { toast(listOf(it.artist, it.name).filter { s -> s.isNotEmpty() }.joinToString(" – ")) })
     }
 
     fun openServers() {
@@ -225,6 +262,7 @@ class MainActivity : Activity(), Player.Listener {
     override fun onPlayerChanged(change: Player.Change) {
         if (Player.server?.url != shownServer) {
             shownServer = Player.server?.url
+            visit = null
             (listOf(playingScreen, playlistsScreen, queueScreen) + mediaScreens.values).forEach { it.reset() }
             settingsScreen.reset()
             if (shownServer == null && page !== serverScreen) openServers()
@@ -239,6 +277,7 @@ class MainActivity : Activity(), Player.Listener {
                 PlaybackService.startIfUseful(this)
             }
             Player.Change.ARTWORK -> showMiniPlayer()
+            Player.Change.SLEEP -> showSleep()
             else -> {}
         }
     }
@@ -259,12 +298,49 @@ class MainActivity : Activity(), Player.Listener {
         }))
         status.maxLines = if (failed) 4 else 1
         retry.visibility = if (failed) View.VISIBLE else View.GONE
+        showSleep()
+    }
+
+    private fun showSleep() {
+        val visible = Player.connection == Player.Connection.ON && (Player.state?.item != null || SleepTimer.isActive)
+        val end = SleepTimer.endsAt
+        sleepButton.visibility = if (visible) View.VISIBLE else View.GONE
+        sleepText.visibility = if (visible && end != null) View.VISIBLE else View.GONE
+        sleepText.show(if (end == null) "" else PlaybackService.clock(this, end))
+        sleepButton.tint(if (SleepTimer.isActive) R.color.accent else R.color.text)
+    }
+
+    private fun chooseSleep() {
+        if (Player.state?.playback != Playback.PLAYING && !SleepTimer.isActive) return toast(R.string.nothing_playing)
+        val menu = PopupMenu(this, sleepButton)
+        val actions = ArrayList<() -> Unit>()
+        fun add(text: String, action: () -> Unit) {
+            menu.menu.add(Menu.NONE, actions.size, Menu.NONE, text)
+            actions += action
+        }
+        if (SleepTimer.isActive) add(getString(R.string.sleep_off)) { SleepTimer.cancel() }
+        for (minutes in listOf(15, 30, 45, 60, 90)) add(resources.getQuantityString(R.plurals.minutes, minutes, minutes)) {
+            SleepTimer.start(this, minutes)
+            keepRunning()
+        }
+        if (SleepTimer.canStopAfterTrack) {
+            add(getString(R.string.sleep_track)) { SleepTimer.stopAfterTrack() }
+            add(getString(R.string.sleep_album)) { SleepTimer.stopAfterAlbum(this); keepRunning() }
+        }
+        menu.setOnMenuItemClickListener { actions.getOrNull(it.itemId)?.invoke(); true }
+        menu.show()
+    }
+
+    /** The timer needs the service, even if its notification was closed before. */
+    private fun keepRunning() {
+        PlaybackService.dismissed = false
+        PlaybackService.startIfUseful(this)
     }
 
     private fun showMiniPlayer() {
         val state = Player.state
         val item = state?.item
-        miniPlayer.visibility = if (item != null && selected != BarItem.PLAYING && page == null) View.VISIBLE else View.GONE
+        miniPlayer.visibility = if (item != null && (selected != BarItem.PLAYING || visit != null) && page == null) View.VISIBLE else View.GONE
         if (item == null) return
         miniCover.show(Player.artwork, 10)
         // The corners may have been changed in the settings
@@ -308,8 +384,14 @@ class MainActivity : Activity(), Player.Listener {
             val item = menu.menu.add(Menu.NONE, view.ordinal, Menu.NONE, view.title)
             item.icon = getDrawable(view.icon)?.mutate()?.apply { setTint(color(R.color.text_dim)) }
         }
+        val random = BarItem.values().size
+        menu.menu.add(Menu.NONE, random, Menu.NONE, R.string.random_album).icon = getDrawable(R.drawable.ic_dice)?.mutate()?.apply { setTint(color(R.color.text_dim)) }
         if (Build.VERSION.SDK_INT >= 29) menu.setForceShowIcon(true)
         menu.setOnMenuItemClickListener {
+            if (it.itemId == random) {
+                playRandomAlbum()
+                return@setOnMenuItemClickListener true
+            }
             Settings.mediaView = BarItem.values()[it.itemId]
             screenOf(BarItem.MEDIA).toTop()
             select(BarItem.MEDIA)
@@ -321,6 +403,7 @@ class MainActivity : Activity(), Player.Listener {
     private fun select(item: BarItem) {
         if (item !in Settings.barItems) previous = selected
         selected = item
+        visit = null
         Settings.lastTab = item
         page = null
         showScreen()
@@ -371,7 +454,7 @@ class MainActivity : Activity(), Player.Listener {
                 } else {
                     setOnClickListener {
                         // Tapping it once more leads out of everything that was opened there
-                        if (page == null && selected == item) screenOf(item).toTop()
+                        if (page == null && visit == null && selected == item) screenOf(item).toTop()
                         select(item)
                     }
                 }
@@ -395,11 +478,15 @@ class MainActivity : Activity(), Player.Listener {
             setOnClickListener { chooseServer() }
         }
         retry = iconButton(R.drawable.ic_refresh, R.string.retry) { Player.reconnect() }
+        sleepText = label(13f, R.color.accent)
+        sleepButton = iconButton(R.drawable.ic_sleep, R.string.sleep_timer) { chooseSleep() }
         topBar = row {
             setPadding(c.dp(MARGIN), c.dp(4), 0, 0)
             // As wide as its text, but never over the buttons
             put(row { put(status) }, 0, WRAP, 1f)
             put(retry, 48, 48)
+            put(sleepText)
+            put(sleepButton, 48, 48)
             put(iconButton(R.drawable.ic_settings, R.string.settings) { settingsScreen.section = null; page = settingsScreen; showScreen() }, 48, 48)
         }
         miniCover = CoverView(c)

@@ -150,7 +150,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     private fun showMenu(entry: FsEntry) {
         val playlist = activity.selectedPlaylist ?: return activity.toast(R.string.no_playlist)
         fun add(replace: Boolean, play: Boolean) =
-            Player.run({ activity.toast(R.string.added) }) { it.addFiles(playlist.id, entry.path, replace, play) }
+            Player.run({ activity.toast(R.string.added) }) { it.addFiles(playlist.id, entry.path, replace, play, Settings.returnPoint) }
         val root = levels.getOrNull(1)?.entry ?: entry
         val check = if (entry.isDirectory && Settings.showArtwork) arrayOf(R.string.check_cover to { checkCover(root, entry) }) else emptyArray()
         activity.menu(

@@ -97,6 +97,10 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
                 put(title, FILL)
                 put(artist, FILL).setPadding(0, c.dp(2), 0, 0)
                 put(album, FILL)
+                artist.background = c.rowBackground()
+                artist.setOnClickListener { openArtist() }
+                album.background = c.rowBackground()
+                album.setOnClickListener { openAlbum() }
             }, 0, WRAP, 1f)
             put(infoButton, 48, 48)
         }
@@ -189,6 +193,16 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         if (info.visibility != View.VISIBLE) return false
         toggleInfo()
         return true
+    }
+
+    private fun openArtist() {
+        val artist = Player.state?.item?.artist.orEmpty()
+        if (artist.isNotEmpty()) activity.openArtist(artist)
+    }
+
+    private fun openAlbum() {
+        val item = Player.state?.item ?: return
+        if (item.album.isNotEmpty()) Player.load({ it.currentDetails() }, { activity.openAlbum(it?.albumArtist.orEmpty().ifEmpty { item.artist }, item.album) })
     }
 
     fun close() { viewer?.dismiss() }

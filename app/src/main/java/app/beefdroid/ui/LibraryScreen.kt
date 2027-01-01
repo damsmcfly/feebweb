@@ -24,8 +24,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Browses or searches the media library of the player. [kind] is any of [BarItem.media] except folders. */
-class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(activity) {
+/**
+ * Browses or searches the media library of the player. [kind] is any of [BarItem.media] except folders.
+ * With [start] it only shows what belongs to one artist or album, and [leave] is for the back button.
+ */
+class LibraryScreen(
+    activity: MainActivity, private val kind: BarItem, private val start: LibraryFilter? = null, private val leave: () -> Unit = {}
+) : Screen(activity) {
     private sealed class Row {
         class Header(val title: String) : Row()
         class Group(val kind: LibraryKind, val group: LibraryGroup) : Row()
@@ -48,8 +53,9 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
 
     private val title = activity.label(20f, bold = true)
     private val count = activity.label(13f, R.color.text_dim)
-    private val up = activity.iconButton(R.drawable.ic_back, R.string.back) { back() }
+    private val up = activity.iconButton(R.drawable.ic_back, R.string.back) { if (!back()) leave() }
     private val add = activity.iconButton(R.drawable.ic_add, R.string.add_to_playlist) { showMenu(level.title, level.filter) }
+    private val random = activity.iconButton(R.drawable.ic_dice, R.string.random_album) { activity.playRandomAlbum(level.filter) }
     private val search = activity.input(R.string.search_hint)
     private val breadcrumb = Breadcrumb(activity, ::backTo)
     private val content = IndexedList(activity)
@@ -77,6 +83,7 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
                 put(count, FILL)
                 put(search, FILL, 52)
             }, 0, WRAP, 1f)
+            put(random, 48, 48)
             put(add, 48, 48)
         }, FILL)
         list.adapter = adapter
@@ -103,6 +110,7 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
     }
 
     private fun topLevel(): Level {
+        if (start != null) return Level(start.album ?: start.artist.orEmpty(), if (start.album == null) LibraryKind.ALBUMS else null, start)
         val name = activity.getString(kind.title)
         return when (kind) {
             BarItem.ARTISTS -> Level(name, LibraryKind.ARTISTS, LibraryFilter())
@@ -152,11 +160,12 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
 
     private fun display() {
         val l = level
-        up.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
+        up.visibility = if (levels.size > 1 || start != null) View.VISIBLE else View.GONE
+        random.visibility = if (l.kind == LibraryKind.ALBUMS) View.VISIBLE else View.GONE
         title.visibility = if (l.search) View.GONE else View.VISIBLE
         search.visibility = if (l.search) View.VISIBLE else View.GONE
         // Adding the whole library by accident would be no fun
-        add.visibility = if (levels.size > 1) View.VISIBLE else View.GONE
+        add.visibility = if (levels.size > 1 || start != null) View.VISIBLE else View.GONE
         title.text = l.title.ifEmpty { activity.getString(R.string.unknown) }
         breadcrumb.show(levels.map { it.title.ifEmpty { activity.getString(R.string.unknown) } })
         showIndex(l)
@@ -366,7 +375,7 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
     private fun showMenu(name: String, filter: LibraryFilter) {
         val playlist = activity.selectedPlaylist ?: return activity.toast(R.string.no_playlist)
         fun add(replace: Boolean, play: Boolean) =
-            Player.run({ activity.toast(R.string.added) }) { it.addFromLibrary(playlist.id, filter, replace, play) }
+            Player.run({ activity.toast(R.string.added) }) { it.addFromLibrary(playlist.id, filter, replace, play, Settings.returnPoint) }
         // The tracks of an artist can be reached this way too, without going through the albums
         val all = if (filter.album == null && filter.ref == null && level.kind != null)
             arrayOf(R.string.show_tracks to { showTracks(name, filter) }) else emptyArray()

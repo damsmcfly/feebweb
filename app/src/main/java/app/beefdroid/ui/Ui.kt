@@ -192,8 +192,10 @@ fun Context.list() = ListView(this).apply {
 }
 
 /** A two-line list row, reused by every list in the app. */
-class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val artwork: Boolean = false, hasIcon: Boolean = true) : LinearLayout(context) {
+class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val artwork: Boolean = false, hasIcon: Boolean = true, hasHandle: Boolean = false) : LinearLayout(context) {
     val icon = context.icon(R.drawable.ic_note, R.color.text_dim)
+    /** For dragging inside a [DragFrame]. */
+    val handle = if (hasHandle) context.icon(R.drawable.ic_drag, R.color.text_dim) else null
     val title = context.label(16f)
     val subtitle = context.label(13f, R.color.text_dim)
     val side = context.label(13f, R.color.text_dim)
@@ -217,6 +219,12 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
             icon.outlineProvider = ArtworkOutline
             icon.clipToOutline = true
         }
+        if (handle != null) {
+            put(handle, 36, 48)
+            // The lines start at the margin
+            handle.scaleType = ImageView.ScaleType.FIT_START
+            handle.setPadding(0, context.dp(12), context.dp(12), context.dp(12))
+        }
         val size = if (artwork) 48 else 24
         put(icon, size, size)
         put(context.column {
@@ -234,6 +242,9 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
     }
 
     fun bind(titleText: String, subtitleText: String, sideText: String = "", iconImage: Int = 0, active: Boolean = false) {
+        // May have been used for a row which was dragged, see DragFrame
+        alpha = 1f
+        translationY = 0f
         title.text = titleText
         title.setTextColor(context.color(if (active) R.color.accent else R.color.text))
         subtitle.text = subtitleText

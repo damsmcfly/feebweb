@@ -33,7 +33,7 @@ import kotlin.concurrent.thread
 object Player {
     enum class Connection { OFF, CONNECTING, ON, FAILED }
 
-    enum class Change { CONNECTION, PLAYER, ARTWORK, PLAYLISTS, TRACKS, QUEUE }
+    enum class Change { CONNECTION, PLAYER, ARTWORK, PLAYLISTS, TRACKS, QUEUE, SLEEP }
 
     interface Listener { fun onPlayerChanged(change: Change) }
 
@@ -128,6 +128,7 @@ object Player {
 
     fun addListener(l: Listener) { listeners += l }
     fun removeListener(l: Listener) { listeners -= l }
+    fun sleepChanged() = notify(Change.SLEEP)
     private fun notify(change: Change) { for (l in listeners.toList()) l.onPlayerChanged(change) }
 
     // --- Connection. It stays open as long as someone (activity or service) needs it ---

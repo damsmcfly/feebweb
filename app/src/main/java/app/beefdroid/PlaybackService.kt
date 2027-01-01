@@ -16,8 +16,10 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.text.format.DateFormat
 import app.beefdroid.core.Playback
 import app.beefdroid.core.Volume
+import java.util.Date
 
 /**
  * Shows the remote player as a system media session: lock screen, notification shade, headset buttons
@@ -81,11 +83,13 @@ class PlaybackService : Service(), Player.Listener {
 
     private fun close() {
         dismissed = true
+        // Nothing would keep the app running for it
+        SleepTimer.cancel()
         stopSelf()
     }
 
     override fun onPlayerChanged(change: Player.Change) {
-        if (change != Player.Change.PLAYER && change != Player.Change.ARTWORK && change != Player.Change.CONNECTION) return
+        if (change != Player.Change.PLAYER && change != Player.Change.ARTWORK && change != Player.Change.CONNECTION && change != Player.Change.SLEEP) return
         // Dragging a slider causes many changes in a row, and notifications are rate limited
         Player.main.removeCallbacks(refresh)
         Player.main.postDelayed(refresh, 100)
@@ -190,7 +194,7 @@ class PlaybackService : Service(), Player.Listener {
             .setSmallIcon(R.drawable.ic_note)
             .setContentTitle(item?.title ?: getString(R.string.nothing_playing))
             .setContentText(item?.artist)
-            .setSubText(Player.server?.displayName)
+            .setSubText(listOfNotNull(Player.server?.displayName, SleepTimer.endsAt?.let { getString(R.string.pauses_at, clock(this, it)) }).joinToString(" · "))
             .setLargeIcon(Player.artwork)
             .setContentIntent(openApp())
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -218,6 +222,8 @@ class PlaybackService : Service(), Player.Listener {
 
         /** Set when the user closes the notification, until the app is opened again. */
         var dismissed = false
+
+        fun clock(context: Context, time: Long): String = DateFormat.getTimeFormat(context).format(Date(time))
 
         private fun steps(v: Volume) = (v.percent + Player.VOLUME_STEP / 2) / Player.VOLUME_STEP
 

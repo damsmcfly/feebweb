@@ -11,6 +11,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.Base64
 import kotlin.math.abs
+import kotlin.random.Random
 
 /** Beefweb isn't set up to serve this file. */
 class NotServedException(message: String) : IOException(message)
@@ -52,6 +53,10 @@ class BeefwebClient(val server: Server) {
     /** Plays a track the user picked, which makes a return to the previous one pointless. */
     fun playItem(playlist: String, index: Int, known: ReturnPoint?) {
         playItem(playlist, index)
+        dropReturn(known)
+    }
+
+    private fun dropReturn(known: ReturnPoint?) {
         if (known == null) return
         val queue = query(player = false, playlists = false, queue = true).queue.orEmpty()
         if (queue.size == 1 && known.matches(queue[0])) removeFromQueue(0)
@@ -152,11 +157,36 @@ class BeefwebClient(val server: Server) {
     fun removeTrack(playlist: String, index: Int) =
         post("api/playlists/${path(playlist)}/items/remove", JSONObject().put("items", JSONArray().put(index)))
 
-    fun addFiles(playlist: String, path: String, replace: Boolean, play: Boolean) = post(
-        "api/playlists/${path(playlist)}/items/add",
-        // Adding a big folder takes a while: let the player finish in the background
-        JSONObject().put("items", JSONArray().put(path)).put("replace", replace).put("play", play).put("async", true)
-    )
+    /** If it is going to [play], that ends the return to [known] as well. */
+    fun addFiles(playlist: String, path: String, replace: Boolean, play: Boolean, known: ReturnPoint? = null) {
+        if (play) dropReturn(known)
+        post(
+            "api/playlists/${path(playlist)}/items/add",
+            // Adding a big folder takes a while: let the player finish in the background
+            JSONObject().put("items", JSONArray().put(path)).put("replace", replace).put("play", play).put("async", true)
+        )
+    }
+
+    /**
+     * Moves a track inside of a playlist. Returns where [known] is afterwards.
+     * Players do this by removing it and adding it again, and then they have forgotten that it is playing or queued.
+     * So if it is, the tracks in between are moved to its other side instead, which comes to the same.
+     */
+    fun moveTrack(playlist: String, from: Int, to: Int, known: ReturnPoint? = null): ReturnPoint? {
+        if (from == to) return known
+        val now = query(player = true, playlists = false, queue = true)
+        val isBusy = now.player?.item?.let { it.playlistId == playlist && it.index == from } == true ||
+            now.queue.orEmpty().any { it.playlistId == playlist && it.itemIndex == from }
+        val items = when {
+            !isBusy -> listOf(from)
+            from < to -> (from + 1..to).toList()
+            else -> (to until from).toList()
+        }
+        // Counted before anything is removed
+        val target = if (isBusy) (if (from < to) from else from + 1) else if (from < to) to + 1 else to
+        post("api/playlists/${path(playlist)}/items/move", JSONObject().put("items", JSONArray(items)).put("targetIndex", target))
+        return known?.let { if (it.playlistId == playlist) it.copy(index = movedIndex(it.index, from, to)) else it }
+    }
 
     // --- Queue, files, outputs ---
 
@@ -178,6 +208,33 @@ class BeefwebClient(val server: Server) {
             Thread.sleep(250)
             if (!correctQueue(wanted)) return
         }
+    }
+
+    /**
+     * Moves a track inside of the queue, where players can only add to the end. So everything from the first change on
+     * is added again. [expected] is what the user saw.
+     */
+    fun moveInQueue(from: Int, to: Int, expected: List<QueueItem>) {
+        val before = queue()
+        if (before.size < expected.size || expected.indices.any { !before[it].isSame(expected[it]) })
+            throw IOException("The queue has just changed. Please try again.")
+        val wanted = before.toMutableList().apply { add(to, removeAt(from)) }
+        val first = minOf(from, to)
+        val changed = wanted.drop(first)
+        if (changed.any { it.playlistId.isEmpty() || it.itemIndex < 0 }) throw IOException("The queue contains a track which is no longer in a playlist")
+        for (i in before.lastIndex downTo first) removeFromQueue(i)
+        for (item in changed) enqueue(item.playlistId, item.itemIndex)
+    }
+
+    /** Whether the next track belongs to another album, or there is none. False if that can't be known. */
+    fun isEndOfAlbum(): Boolean {
+        val now = query(player = true, playlists = false, queue = true)
+        val item = now.player?.item ?: return false
+        val next = now.queue.orEmpty().firstOrNull()?.let { it.playlistId to it.itemIndex }
+            ?: if (item.index >= 0 && now.player.options.all { it.isInOrder }) item.playlistId to item.index + 1 else return false
+        if (next.first.isEmpty() || next.second < 0) return false
+        val track = tracks(next.first, next.second, 1).tracks.firstOrNull() ?: return true
+        return track.album != item.album
     }
 
     private fun queue() = query(player = false, playlists = false, queue = true).queue.orEmpty()
@@ -411,7 +468,23 @@ class BeefwebClient(val server: Server) {
     fun libraryArtwork(ref: LibraryRef, size: Int = 0): ByteArray? =
         image("api/library/artwork?path=${encode(ref.path)}&subsong=${ref.subsong}&size=$size")
 
-    fun addFromLibrary(playlist: String, filter: LibraryFilter, replace: Boolean, play: Boolean) {
+    /** The album artist, who is needed to find the album of a track which several artists contributed to. */
+    fun albumArtist(playlist: String, index: Int): String = Parse.page(
+        getJson("api/playlists/${path(playlist)}/items/$index:1", listOf("columns" to columns(listOf("%album artist%")))).getJSONObject("playlistItems")
+    ).tracks.firstOrNull()?.title.orEmpty()
+
+    /** Replaces the playlist called [playlist], which is created if necessary, with any album matching [filter], and plays it. */
+    fun playRandomAlbum(filter: LibraryFilter, playlist: String, known: ReturnPoint?): LibraryGroup {
+        val total = libraryGroups(LibraryKind.ALBUMS, filter, 0, 1).totalCount
+        val album = (if (total > 0) libraryGroups(LibraryKind.ALBUMS, filter, Random.nextInt(total), 1).items.firstOrNull() else null)
+            ?: throw IOException("There are no albums")
+        val target = query(player = false, playlists = true, queue = false).playlists.orEmpty().find { it.title == playlist } ?: addPlaylist(playlist)
+        addFromLibrary(target.id, LibraryFilter(artist = album.artist, album = album.name), replace = true, play = true, known = known)
+        return album
+    }
+
+    fun addFromLibrary(playlist: String, filter: LibraryFilter, replace: Boolean, play: Boolean, known: ReturnPoint? = null) {
+        if (play) dropReturn(known)
         val body = JSONObject().put("plref", playlist).put("replace", replace).put("play", play)
         for ((name, value) in filter.parameters()) if (name == "subsong") body.put(name, value.toInt()) else body.put(name, value)
         post("api/library/add", body)
@@ -545,6 +618,14 @@ class BeefwebClient(val server: Server) {
         private val ACTIVE_COLUMNS = listOf("%title%", "%artist%", "%album%", "%date%")
         private val QUEUE_COLUMNS = listOf("%title%", "%artist%")
         private val TRACK_COLUMNS = listOf("%title%", "%artist%", "%album%", "%length%")
+
+        /** Where the track at [index] is after another one was moved. */
+        internal fun movedIndex(index: Int, from: Int, to: Int) = when {
+            index == from -> to
+            index in from + 1..to -> index - 1
+            index in to until from -> index + 1
+            else -> index
+        }
 
         internal fun columns(list: List<String>) =
             list.joinToString(",") { it.replace("\\", "\\\\").replace(",", "\\,") }

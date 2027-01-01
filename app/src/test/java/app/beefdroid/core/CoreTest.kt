@@ -468,6 +468,48 @@ class CoreTest {
         assertTrue(requests.last(), requests.last().contains("sort=added") && requests.last().contains("count=5"))
     }
 
+    @Test fun moving() {
+        // A stand-in for the player, which removes the tracks and adds them again
+        var list = (0..9).toList()
+        var playing = 4
+        var queue = listOf(7)
+        hooks["GET /api/query"] = {
+            reply("GET /api/query", """{"player":{"playbackState":"playing","volume":{"type":"db","min":-100,"max":0,"value":0,"isMuted":false},"activeItem":{"playlistId":"p1","playlistIndex":0,"index":${list.indexOf(playing)},"position":1,"duration":9,"columns":["T","A","B",""]}},"playQueue":[${queue.joinToString { """{"playlistId":"p1","itemIndex":$it,"columns":["T","A"]}""" }}]}""")
+        }
+        reply("POST /api/playlists/p1/items/move", "", 204)
+        var touched = emptyList<Int>()
+        hooks["POST /api/playlists/p1/items/move"] = {
+            val body = org.json.JSONObject(requests.last().substringAfter("move "))
+            val items = body.getJSONArray("items").let { a -> List(a.length()) { a.getInt(it) } }
+            val target = body.getInt("targetIndex")
+            touched = items.map { list[it] }
+            list = list.filterIndexed { i, _ -> i !in items }.toMutableList().apply { addAll(target - items.count { it < target }, touched) }
+        }
+        for (from in 0..9) for (to in 0..9) {
+            list = (0..9).toList()
+            touched = emptyList()
+            val known = client().moveTrack("p1", from, to, ReturnPoint("p1", 5))
+            assertEquals("$from $to", (0..9).toMutableList().apply { add(to, removeAt(from)) }, list)
+            assertEquals("$from $to", list.indexOf(5), known!!.index)
+            if (from == playing || from in queue) assertTrue("$from $to", from !in touched)
+        }
+
+        // The same for the queue, which can only grow at its end
+        val live = ArrayList<Int>()
+        hooks["GET /api/query"] = { reply("GET /api/query", """{"playQueue":[${live.joinToString { """{"playlistId":"p1","itemIndex":$it,"columns":["T","A"]}""" }}]}""") }
+        fun body(name: String) = Regex(""""$name":(\d+)""").find(requests.last())!!.groupValues[1].toInt()
+        hooks["POST /api/playqueue/add"] = { live += body("itemIndex") }
+        hooks["POST /api/playqueue/remove"] = { live.removeAt(body("queueIndex")) }
+        for (path in listOf("add", "remove")) reply("POST /api/playqueue/$path", "", 204)
+        for (from in 0..3) for (to in 0..3) {
+            live.clear(); live += listOf(10, 11, 12, 13, 99)
+            // The user doesn't see the last one
+            client().moveInQueue(from, to, (10..13).map { QueueItem("p1", it, emptyList()) })
+            assertEquals((10..13).toMutableList().apply { add(to, removeAt(from)) } + 99, live.toList())
+        }
+        try { client().moveInQueue(0, 1, listOf(QueueItem("p1", 1, emptyList()))); fail() } catch (e: IOException) { }
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

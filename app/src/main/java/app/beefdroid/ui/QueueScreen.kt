@@ -3,7 +3,6 @@ package app.beefdroid.ui
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
-import android.widget.FrameLayout
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
@@ -13,6 +12,7 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
     private val list = activity.list()
     private val empty = EmptyView(activity)
     private val adapter = QueueAdapter()
+    private val frame = DragFrame(activity, list, ::move)
     private var items = Player.visibleQueue
 
     override val view: View = activity.column {
@@ -25,8 +25,6 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
                     c.confirm(c.getString(R.string.clear_queue_question), R.string.clear) { Player.clearQueue() }
             }, 48, 48)
         }, FILL)
-        val frame = FrameLayout(c)
-        frame.addView(list)
         frame.addView(empty)
         empty.show(c.getString(R.string.empty_queue))
         list.emptyView = empty
@@ -36,12 +34,29 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
             val keep = Settings.keepQueuedAhead
             Player.load({ it.playFromQueue(i, item, keep) }, {})
         }
+        list.setOnItemLongClickListener { _, _, i, _ -> showMenu(i); true }
         put(frame, FILL, 0, 1f)
     }
 
     override fun show() {
         items = Player.visibleQueue
+        frame.canDrag = items.size > 1
         adapter.notifyDataSetChanged()
+    }
+
+    private fun move(from: Int, to: Int) {
+        val before = items
+        items = before.toMutableList().apply { add(to, removeAt(from)) }
+        adapter.notifyDataSetChanged()
+        Player.load({ it.moveInQueue(from, to, before) }, {}) { activity.toast(it); show() }
+    }
+
+    private fun showMenu(position: Int) {
+        val item = items.getOrNull(position) ?: return
+        val moves = ArrayList<Pair<Int, () -> Unit>>()
+        if (position > 0) moves += R.string.play_next to { move(position, 0) }
+        if (position < items.lastIndex) moves += R.string.move_to_end to { move(position, items.lastIndex) }
+        activity.menu(item.title, *moves.toTypedArray(), R.string.remove_from_queue to { Player.run { it.removeFromQueue(position) } })
     }
 
     override fun update(change: Player.Change) {
@@ -54,9 +69,10 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
         override fun getItemId(position: Int) = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val row = convertView as? RowView ?: RowView(activity, R.drawable.ic_close)
+            val row = convertView as? RowView ?: RowView(activity, R.drawable.ic_close, hasHandle = true)
             val item = getItem(position)
             row.bind(item.title, item.artist, "", R.drawable.ic_note)
+            row.handle?.visibility = if (items.size > 1) View.VISIBLE else View.GONE
             row.button?.contentDescription = activity.getString(R.string.remove_from_queue)
             row.button?.setOnClickListener { Player.run { it.removeFromQueue(position) } }
             return row

@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.AbsListView
 import android.widget.BaseAdapter
-import android.widget.FrameLayout
 import app.beefdroid.MainActivity
 import app.beefdroid.Player
 import app.beefdroid.R
@@ -23,6 +22,11 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     private val list = activity.list()
     private val empty = EmptyView(activity)
     private val adapter = TrackAdapter()
+    private val frame = DragFrame(activity, list, ::move)
+    private val moveBar = activity.row()
+
+    /** Whether the tracks have handles for dragging them. */
+    private var moving = false
 
     /** null follows the playlist which is selected in the player */
     private var chosenId: String? = null
@@ -63,7 +67,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             }
             override fun onScroll(view: AbsListView, first: Int, visible: Int, total: Int) {}
         })
-        list.setOnItemClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::play) }
+        list.setOnItemClickListener { _, _, i, _ -> adapter.getItem(i)?.let { if (moving) showMoveMenu(it) else play(it) } }
         list.setOnItemLongClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::showTrackMenu); true }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -74,6 +78,10 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         searchBar.setPadding(c.dp(MARGIN), c.dp(4), 0, c.dp(8))
         searchBar.put(search, 0, 52, 1f)
         searchBar.put(c.iconButton(R.drawable.ic_close, R.string.close) { closeSearch() }, 48, 48)
+        moveBar.visibility = View.GONE
+        moveBar.setPadding(c.dp(MARGIN), c.dp(4), 0, c.dp(4))
+        moveBar.put(c.label(13f, R.color.text_dim, lines = 3).apply { setText(R.string.reorder_help) }, 0, WRAP, 1f)
+        moveBar.put(c.iconButton(R.drawable.ic_check, R.string.done) { setMoving(false) }, 48, 48)
         return c.column {
             put(c.row {
                 setPadding(c.dp(MARGIN), c.dp(8), 0, c.dp(8))
@@ -90,8 +98,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
                 put(c.iconButton(R.drawable.ic_more, R.string.more) { showPlaylistMenu() }, 48, 48)
             }, FILL)
             put(searchBar, FILL)
-            val frame = FrameLayout(c)
-            frame.addView(list)
+            put(moveBar, FILL)
             frame.addView(empty)
             list.emptyView = empty
             put(frame, FILL, 0, 1f)
@@ -126,6 +133,10 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     override fun back(): Boolean {
+        if (moving) {
+            setMoving(false)
+            return true
+        }
         if (searchBar.visibility != View.VISIBLE) return false
         closeSearch()
         return true
@@ -138,6 +149,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         name.text = p?.title ?: activity.getString(R.string.playlists)
         count.text = if (p == null) "" else activity.resources.getQuantityString(R.plurals.tracks, p.itemCount, p.itemCount)
         if (p?.id != shownId) {
+            setMoving(false)
             shownId = p?.id
             // Shows what we already know about this playlist, while loading it again
             tracks = if (p == null) Tracks(0) else known.getOrPut(p.id) { Tracks(p.itemCount) }
@@ -218,6 +230,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     // --- Search ---
 
     private fun openSearch() {
+        setMoving(false)
         searchBar.visibility = View.VISIBLE
         search.requestFocus()
         keyboard().showSoftInput(search, 0)
@@ -264,9 +277,51 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             R.string.add_to_queue to {
                 Player.enqueue(id, track.index) { activity.toast(R.string.added_to_queue) }
             },
+            R.string.go_to_album to { goTo(track, album = true) },
+            R.string.go_to_artist to { goTo(track, album = false) },
             R.string.remove_from_playlist to { Player.run { it.removeTrack(id, track.index) } }
         )
     }
+
+    private fun goTo(track: Track, album: Boolean) {
+        val id = shownId ?: return
+        if (album && track.album.isNotEmpty()) Player.load({ it.albumArtist(id, track.index) }, { activity.openAlbum(it.ifEmpty { track.artist }, track.album) })
+        else if (!album && track.artist.isNotEmpty()) activity.openArtist(track.artist)
+        else activity.toast(R.string.not_in_tags)
+    }
+
+    // --- Changing the order ---
+
+    private fun setMoving(value: Boolean) {
+        if (moving == value) return
+        if (value) closeSearch()
+        moving = value
+        frame.canDrag = value
+        moveBar.visibility = if (value) View.VISIBLE else View.GONE
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun move(from: Int, to: Int) {
+        val id = shownId ?: return
+        // The player needs a moment, so this shows the result right away
+        val range = minOf(from, to) / PAGE..maxOf(from, to) / PAGE
+        if (range.all { it in pages }) {
+            val first = range.first * PAGE
+            val changed = range.flatMap { pages.getValue(it) }.toMutableList()
+            if (from - first in changed.indices && to - first in changed.indices) {
+                changed.add(to - first, changed.removeAt(from - first))
+                changed.mapIndexed { i, t -> t.copy(index = first + i) }.chunked(PAGE).forEachIndexed { i, page -> pages[range.first + i] = page }
+                adapter.notifyDataSetChanged()
+            }
+        }
+        Player.run { Settings.returnPoint = it.moveTrack(id, from, to, Settings.returnPoint) }
+    }
+
+    private fun showMoveMenu(track: Track) = activity.menu(
+        track.title,
+        R.string.move_to_top to { move(track.index, 0) },
+        R.string.move_to_end to { move(track.index, tracks.total - 1) }
+    )
 
     private fun choosePlaylist() {
         val playlists = Player.playlists
@@ -307,6 +362,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             p.title,
             create,
             R.string.rename to { activity.ask(R.string.rename, p.title, R.string.playlist_name) { title -> Player.run { it.renamePlaylist(p.id, title) } } },
+            R.string.reorder to { setMoving(true) },
             R.string.sort to {
                 activity.menu(
                     activity.getString(R.string.sort),
@@ -337,7 +393,8 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         }
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val row = convertView as? RowView ?: RowView(activity, artwork = true)
+            val row = convertView as? RowView ?: RowView(activity, artwork = true, hasHandle = true)
+            row.handle?.visibility = if (moving) View.VISIBLE else View.GONE
             if (results == null) {
                 val page = position / PAGE
                 if (page !in pages || page in stale) loadPage(page)
