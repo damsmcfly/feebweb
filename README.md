@@ -36,3 +36,7 @@ See [how to build the app, publish releases and find your way in the code](docs/
 ## Disclaimer
 
 Rimokon is unofficial, and not affiliated with the authors of foobar2000 or Beefweb.
+
+## License
+
+[MIT](LICENSE)

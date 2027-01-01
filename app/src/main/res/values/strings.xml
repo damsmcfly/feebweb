@@ -286,7 +286,7 @@
     <string name="about">About</string>
     <string name="about_help">Version, links and credits</string>
     <string name="about_tagline">A remote control for foobar2000. Rimokon (リモコン) is Japanese for just that.</string>
-    <string name="copyright">© 2026 Damien Gosset</string>
+    <string name="copyright">© 2026 Damien Gosset, MIT License</string>
     <string name="project">Rimokon on GitHub</string>
     <string name="project_help">Source code, and the place to report problems</string>
     <string name="website">www.sweeep.fr</string>
