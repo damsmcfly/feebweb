@@ -7,13 +7,13 @@ import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Looks for beefweb on its default port, on the local /24 networks only. */
+/** Looks for Rimokon Server and Beefweb on their default ports, on the local /24 networks only. */
 object Discovery {
     class Found(val server: Server, val title: String, val needsPassword: Boolean)
 
     /** Blocks until the scan is over (a few seconds). */
     fun scan(onFound: (Found) -> Unit) {
-        val pool = Executors.newFixedThreadPool(64)
+        val pool = Executors.newFixedThreadPool(128)
         for (host in localAddresses().flatMap(::neighbours).distinct()) {
             pool.execute { probe(host)?.let(onFound) }
         }
@@ -37,7 +37,11 @@ object Discovery {
         return (1..254).map { "$prefix.$it" }.filter { it != address }
     }
 
-    internal fun probe(host: String, port: Int = Server.DEFAULT_PORT): Found? {
+    /** Beefweb can do less, so it only counts where there is no Rimokon Server. */
+    internal fun probe(host: String, ports: List<Int> = listOf(Server.DEFAULT_PORT, Server.BEEFWEB_PORT)): Found? =
+        ports.firstNotNullOfOrNull { probe(host, it) }
+
+    internal fun probe(host: String, port: Int): Found? {
         try {
             Socket().use { it.connect(InetSocketAddress(host, port), 700) }
         } catch (e: Exception) {

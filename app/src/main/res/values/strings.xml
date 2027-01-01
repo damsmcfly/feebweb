@@ -77,8 +77,8 @@
     <string name="today">Today</string>
     <string name="last_days">Last 7 days</string>
     <string name="reading_dates">Reading the dates of your albums: %1$d %%</string>
-    <string name="recent_missing">This view needs the latest extended version of Beefweb on your computer.</string>
-    <string name="library_missing">This view needs the extended version of Beefweb on your computer. Folders also works with the official one.</string>
+    <string name="recent_missing">This view needs the latest version of Rimokon Server on your computer.</string>
+    <string name="library_missing">You’re connected to Beefweb. This view needs Rimokon Server on your computer, which you can install next to it. Folders works with both.</string>
     <string name="library_disabled">foobar2000’s media library is empty. Add your music folders in its preferences, under Media Library.</string>
     <string name="library_starting">foobar2000 is still loading its media library…</string>
     <string name="nothing_playing">Nothing playing</string>
@@ -147,7 +147,7 @@
     <string name="empty_queue">The queue is empty. Press and hold a track in a playlist to add it.</string>
     <string name="back">Back</string>
     <string name="empty_folder">Nothing to play in this folder</string>
-    <string name="no_roots">No music folders are shared. Add them in Beefweb’s settings on your computer.</string>
+    <string name="no_roots">No music folders are shared. Add them on your computer, in foobar2000’s preferences under Tools > Rimokon Server (or Beefweb).</string>
     <string name="add_and_play">Add and play</string>
     <string name="add_to_playlist">Add to playlist</string>
     <string name="replace_and_play">Replace Rimokon playlist and play</string>
@@ -158,13 +158,13 @@
     <string name="new_playlist_item">New playlist…</string>
     <string name="added_to">Added to “%1$s”</string>
     <string name="connect_title">Connect to your player</string>
-    <string name="connect_help">Your computer needs foobar2000 or DeaDBeeF with the Beefweb plugin, with remote connections allowed in its settings. Your phone must be on the same network.</string>
+    <string name="connect_help">Install Rimokon Server in foobar2000 on your computer. You’ll find it at github.com/damsmcfly/rimokon-server. Your phone must be on the same network.\n\nThe Beefweb plugin works as well, but without the media library.</string>
     <string name="add_manually">Add manually</string>
     <string name="player_name">Player name</string>
     <string name="selected">%1$s, selected</string>
     <string name="find">Find on my network</string>
     <string name="searching">Searching…</string>
-    <string name="none_found">Nothing found. Check that remote connections are allowed in Beefweb’s settings, or add your computer’s address manually.</string>
+    <string name="none_found">Nothing found. Check that foobar2000 is running with Rimokon Server, and that Windows’ firewall allows it. You can also add your computer’s address manually.</string>
     <string name="tap_to_connect">Tap a player to connect.</string>
     <string name="needs_password">Password needed</string>
     <string name="address_hint">Address, for example 192.168.1.5</string>
@@ -172,7 +172,7 @@
     <string name="password">Password</string>
     <string name="connect">Connect</string>
     <string name="connecting">Connecting…</string>
-    <string name="bad_address">That doesn’t look like an address. Try something like 192.168.1.5 or 192.168.1.5:8880.</string>
+    <string name="bad_address">That doesn’t look like an address. Try something like 192.168.1.5 or 192.168.1.5:8890.</string>
     <string name="saved">SAVED</string>
     <string name="forget">Forget</string>
     <string name="forget_question">Forget %1$s?</string>
@@ -236,7 +236,7 @@
     <string name="folder_covers_on">Set up. The covers of a folder load when you open it, from its pictures or the tags of its songs.</string>
     <string name="folder_covers_built_in">The covers of a folder load when you open it, from its pictures or the tags of its songs.</string>
     <string name="no_setup">No setup needed</string>
-    <string name="folder_covers_off">Needs the extended version of Beefweb, or a one-time setup on your computer. Tap for instructions.</string>
+    <string name="folder_covers_off">Needs Rimokon Server, or a one-time setup on your computer. Tap for instructions.</string>
     <string name="check_cover">Check cover</string>
     <string name="folders_left">Loading: %1$d left</string>
     <string name="folders_without">Without a cover so far: %1$d, such as %2$s</string>
@@ -292,9 +292,10 @@
     <string name="website">www.sweeep.fr</string>
     <string name="built_on">Built on great work</string>
     <string name="beefweb">Beefweb</string>
-    <string name="beefweb_help">By Hyperblast, MIT License. The plugin which makes this app possible.</string>
-    <string name="extended_beefweb">Extended version of Beefweb</string>
-    <string name="extended_beefweb_help">Adds the media library and covers in Folders</string>
+    <string name="beefweb_help">By Hyperblast, MIT License. Rimokon Server is based on it.</string>
+    <string name="rimokon_server">Rimokon Server</string>
+    <string name="rimokon_server_help">The plugin for foobar2000 on your computer</string>
+    <string name="get_server">Get Rimokon Server</string>
     <string name="foobar">foobar2000</string>
     <string name="foobar_help">By Peter Pawłowski</string>
     <string name="color_themes">Color themes</string>

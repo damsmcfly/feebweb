@@ -350,7 +350,7 @@ class MainActivity : Activity(), Player.Listener {
     private fun showStatus() {
         val failed = Player.connection == Player.Connection.FAILED
         status.text = when (Player.connection) {
-            Player.Connection.ON -> Player.server?.displayName?.removeSuffix(":${Server.DEFAULT_PORT}")
+            Player.Connection.ON -> Player.server?.displayName?.removeSuffix(":${Server.DEFAULT_PORT}")?.removeSuffix(":${Server.BEEFWEB_PORT}")
             Player.Connection.CONNECTING -> getString(R.string.connecting)
             Player.Connection.FAILED -> Player.connectionError
             Player.Connection.OFF -> ""

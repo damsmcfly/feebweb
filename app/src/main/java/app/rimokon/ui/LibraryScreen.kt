@@ -12,6 +12,7 @@ import app.rimokon.R
 import app.rimokon.Settings
 import app.rimokon.core.ApiException
 import app.rimokon.core.BeefwebClient
+import app.rimokon.core.Release
 import app.rimokon.core.LibraryFilter
 import app.rimokon.core.LibraryGroup
 import app.rimokon.core.LibraryInfo
@@ -216,7 +217,7 @@ class LibraryScreen(
             val old = info
             info = found
             when {
-                found == null -> empty.show(activity.getString(R.string.library_missing))
+                found == null -> empty.show(activity.getString(R.string.library_missing), serverButton())
                 !found.isAvailable -> empty.show(activity.getString(R.string.library_disabled))
                 !found.isReady -> {
                     empty.show(activity.getString(R.string.library_starting), isBusy = true)
@@ -233,6 +234,8 @@ class LibraryScreen(
         }) { empty.show(it) }
     }
 
+    private fun serverButton() = activity.button(R.string.get_server) { activity.openLink(Release.SERVER) }
+
     private fun load() {
         val l = levels.lastOrNull() ?: return
         if (l.isLoaded || info?.isReady != true) return
@@ -245,7 +248,7 @@ class LibraryScreen(
     }
 
     private fun loadRecent(l: Level) {
-        if (LibraryInfo.RECENT_ALBUMS !in info?.features.orEmpty()) return empty.show(activity.getString(R.string.recent_missing))
+        if (LibraryInfo.RECENT_ALBUMS !in info?.features.orEmpty()) return empty.show(activity.getString(R.string.recent_missing), serverButton())
         val g = ++generation
         if (l.rows.isEmpty()) empty.show(activity.getString(R.string.loading))
         Player.load({ it.recentAlbums(RECENT) }, { found ->

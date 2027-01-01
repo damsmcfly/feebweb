@@ -94,9 +94,10 @@ class ServerScreen(activity: MainActivity) : Screen(activity) {
     private fun keyboard() = activity.getSystemService(InputMethodManager::class.java)
 
     private fun connectToAddress() {
-        val url = Server.normalize(address.text.toString())
-        if (url == null) message.setText(R.string.bad_address)
-        else connect(Server(url, user.text.toString(), password.text.toString()))
+        // The same if the address has a port
+        val urls = listOf(Server.DEFAULT_PORT, Server.BEEFWEB_PORT).mapNotNull { Server.normalize(address.text.toString(), it) }.distinct()
+        if (urls.isEmpty()) message.setText(R.string.bad_address)
+        else connect(urls.map { Server(it, user.text.toString(), password.text.toString()) })
     }
 
     // --- Saved players ---
@@ -148,7 +149,8 @@ class ServerScreen(activity: MainActivity) : Screen(activity) {
             Discovery.scan { result ->
                 Player.main.post {
                     val s = result.server
-                    val details = if (result.needsPassword) activity.getString(R.string.needs_password) else result.title
+                    val plugin = activity.getString(if (s.url.endsWith(":${Server.BEEFWEB_PORT}/")) R.string.beefweb else R.string.rimokon_server)
+                    val details = (if (result.needsPassword) activity.getString(R.string.needs_password) else result.title) + " · " + plugin
                     found.put(serverRow(s.label, details, 0, 0) {
                         // Keep a password we already know for this address
                         val known = Player.servers.find { it.url == s.url } ?: s
@@ -163,28 +165,42 @@ class ServerScreen(activity: MainActivity) : Screen(activity) {
         }
     }
 
-    private fun connect(server: Server) {
+    private fun connect(server: Server) = connect(listOf(server))
+
+    /** Uses the first one which answers. */
+    private fun connect(candidates: List<Server>) {
         if (busy) return
         keyboard().hideSoftInputFromWindow(view.windowToken, 0)
         setBusy(true)
         message.setText(R.string.connecting)
         thread {
-            val error = try {
-                BeefwebClient(server).playerState()
-                null
-            } catch (e: Exception) {
-                e
+            var server = candidates[0]
+            var error: Exception? = null
+            for (candidate in candidates) {
+                val problem = try {
+                    BeefwebClient(candidate).playerState()
+                    null
+                } catch (e: Exception) {
+                    e
+                }
+                // The first problem is the one to tell, unless another one got an answer
+                if (problem == null || problem is ApiException || error == null) {
+                    server = candidate
+                    error = problem
+                }
+                if (problem == null || problem is ApiException) break
             }
+            val (used, failure) = server to error
             Player.main.post {
                 setBusy(false)
-                message.text = if (error == null) "" else Player.describe(error)
+                message.text = if (failure == null) "" else Player.describe(failure)
                 if (activity.isDestroyed) return@post
-                if (error == null) {
+                if (failure == null) {
                     closeCard()
-                    Player.use(server)
+                    Player.use(used)
                     activity.closeServers()
-                } else if ((error as? ApiException)?.status == 401 && card.visibility != View.VISIBLE) {
-                    openCard(server)
+                } else if ((failure as? ApiException)?.status == 401 && card.visibility != View.VISIBLE) {
+                    openCard(used)
                 }
             }
         }

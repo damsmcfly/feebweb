@@ -641,7 +641,7 @@ class BeefwebClient(val server: Server) {
     private fun json(text: String) = try {
         JSONObject(text)
     } catch (e: JSONException) {
-        throw IOException("This address answers, but it isn't Beefweb", e)
+        throw IOException("This address answers, but it isn't Rimokon Server or Beefweb", e)
     }
 
     private fun request(path: String, params: List<Pair<String, String>>, body: JSONObject?, post: Boolean): String {

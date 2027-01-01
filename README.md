@@ -2,25 +2,23 @@
 
 *Rimokon* (リモコン) is Japanese for remote control.
 
-An Android remote for foobar2000, using the HTTP API of the
-[Beefweb](https://github.com/hyperblast/beefweb) plugin. Unofficial; not affiliated with
-the authors of foobar2000 or Beefweb. DeaDBeeF has Beefweb as well, but that is untested.
+An Android remote for foobar2000. Unofficial; not affiliated with the authors of foobar2000 or Beefweb.
 
-Android 8.0 or later. Beefweb 0.9 or later is recommended: older versions have no cover art and no queue.
+Needs Android 8.0 or later, and [Rimokon Server](https://github.com/damsmcfly/rimokon-server/tree/library) on the
+computer: a plugin for foobar2000, based on [Beefweb](https://github.com/hyperblast/beefweb) by Hyperblast.
 
 ## On the computer
 
-1. Install Beefweb in foobar2000.
-2. In its settings, allow remote connections and add your music folders (needed for Folders).
-3. If the phone can't connect, allow port 8880 through the computer's firewall.
+1. Install [Rimokon Server](https://github.com/damsmcfly/rimokon-server/tree/library) in foobar2000.
+2. Add your music directories in its settings (needed for Folders).
+3. If the phone can't connect, allow port 8890 through the computer's firewall.
 
-The Albums, Artists, Genres, Composers, Recently added and Search views, and covers in Folders without any setup, need a version of Beefweb with media
-library support: [damsmcfly/beefweb](https://github.com/damsmcfly/beefweb/tree/library). Everything else works
-with the official one too.
+The app also works with the official Beefweb 0.9 or later, but without the Albums, Artists, Genres, Composers,
+Recently added and Search views, and covers in Folders need some setup. DeaDBeeF has Beefweb as well, but that is untested.
 
 ## Releases
 
-Publish a release on GitHub with a tag like `v2.23`, the same number as `versionName`. The "Release" workflow
+Publish a release on GitHub with a tag like `v2.24`, the same number as `versionName`. The "Release" workflow
 builds the APK and attaches it. The app finds it under Settings > Update.
 
 ## Building the APK
@@ -37,7 +35,7 @@ Use a private key of your own if you publish the app.
 
 ## Security
 
-Beefweb uses plain HTTP, so its password can be read by others on the same network. Don't expose port 8880
+Rimokon Server uses plain HTTP, so its password can be read by others on the same network. Don't expose port 8890
 to the internet; use a VPN or an HTTPS reverse proxy (https:// addresses work). Passwords are
 stored in the app's private storage and excluded from backups.
 

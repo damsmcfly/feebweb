@@ -9,6 +9,8 @@ import java.net.URL
 class Release(val version: String, val url: String) {
     companion object {
         const val PROJECT = "https://github.com/damsmcfly/rimokon-for-foobar2000"
+        /** The plugin for foobar2000. */
+        const val SERVER = "https://github.com/damsmcfly/rimokon-server/tree/library"
         private const val LATEST = "https://api.github.com/repos/damsmcfly/rimokon-for-foobar2000/releases/latest"
         private const val TIMEOUT = 10_000
 

@@ -79,11 +79,13 @@ class CoreTest {
         "permissions":{"changePlaylists":true}}"""
 
     @Test fun addresses() {
-        assertEquals("http://192.168.1.5:8880/", Server.normalize(" 192.168.1.5 "))
+        assertEquals("http://192.168.1.5:8890/", Server.normalize(" 192.168.1.5 "))
+        assertEquals("http://192.168.1.5:8880/", Server.normalize("192.168.1.5", Server.BEEFWEB_PORT))
+        assertEquals("http://mypc:9000/", Server.normalize("mypc:9000", Server.BEEFWEB_PORT))
         assertEquals("http://mypc:9000/", Server.normalize("mypc:9000"))
         assertEquals("http://192.168.1.5:8880/", Server.normalize("http://192.168.1.5:8880/#/playlists"))
         assertEquals("https://music.example.org/beef/", Server.normalize("https://music.example.org/beef"))
-        assertEquals("http://[fe80::1]:8880/", Server.normalize("[fe80::1]"))
+        assertEquals("http://[fe80::1]:8890/", Server.normalize("[fe80::1]"))
         for (bad in listOf("", "my pc", "ftp://x", "http://", "http://a:b@host", "pc:99999")) assertNull(bad, Server.normalize(bad))
     }
 
@@ -689,8 +691,11 @@ class CoreTest {
         }
         assertTrue(headers.any { it.endsWith("Basic bWU6cMOkc3N3b3Jk") })
         assertTrue(Discovery.probe("127.0.0.1", socket.localPort)!!.needsPassword)
+        // Goes on with the next port if nothing answers on the first
+        val unused = ServerSocket(0).use { it.localPort }
+        assertEquals("http://127.0.0.1:${socket.localPort}/", Discovery.probe("127.0.0.1", listOf(unused, socket.localPort))!!.server.url)
         replies["GET /api/player"] = Reply(200, "text/html", "<html>".toByteArray())
-        try { client().playerState(); fail() } catch (e: IOException) { assertTrue("isn't Beefweb" in e.message!!) }
+        try { client().playerState(); fail() } catch (e: IOException) { assertTrue("isn't Rimokon Server" in e.message!!) }
     }
 
     @Test fun artwork() {
