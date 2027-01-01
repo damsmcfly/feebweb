@@ -42,6 +42,12 @@ class IndexedList(context: Context) : LinearLayout(context) {
 
     /** Each letter with the position of its first row. Without any, the list gets the whole width. */
     fun setLetters(letters: List<Pair<String, Int>>) {
+        if (index.isLeft != Settings.indexLeft) {
+            index.isLeft = Settings.indexLeft
+            val params = index.layoutParams
+            removeView(index)
+            addView(index, if (index.isLeft) 0 else childCount, params)
+        }
         index.letters = letters
         index.visibility = if (letters.isEmpty() || !Settings.showIndex) GONE else VISIBLE
     }
@@ -57,7 +63,7 @@ class IndexedList(context: Context) : LinearLayout(context) {
 
 /**
  * Letters below each other. Sliding over them goes to the names which start with them.
- * They are on the inner side of the strip, clear of the edge where swipes belong to Android or to gesture apps.
+ * They are on the inner side of the strip, no matter on which side of the screen it is, clear of the edge where swipes belong to Android or to gesture apps.
  */
 @SuppressLint("ViewConstructor")
 private class AlphabetIndex(
@@ -67,6 +73,12 @@ private class AlphabetIndex(
 ) : View(context) {
     var letters: List<Pair<String, Int>> = emptyList()
         set(value) { field = value; current = -1; invalidate() }
+
+    var isLeft = false
+        set(value) { field = value; requestLayout(); invalidate() }
+
+    /** Where the column of letters begins. */
+    private val inset get() = if (isLeft) width - column else 0f
 
     private var current = -1
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -88,7 +100,7 @@ private class AlphabetIndex(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(Rect(0, 0, column.toInt(), height))
+        if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(Rect(inset.toInt(), 0, (inset + column).toInt(), height))
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -96,13 +108,13 @@ private class AlphabetIndex(
         if (letters.isEmpty()) return
         if (current >= 0) {
             val radius = context.dp(5).toFloat()
-            canvas.drawRoundRect(0f, start - step / 4, column, start + step * letters.size + step / 4, radius, radius, back)
+            canvas.drawRoundRect(inset, start - step / 4, inset + column, start + step * letters.size + step / 4, radius, radius, back)
         }
         // If they don't fit, some are left out. They can still be reached.
         val every = ceil(paint.textSize * 1.15f / step).toInt().coerceAtLeast(1)
         for (i in letters.indices step every) {
             paint.color = if (current in i until i + every) accent else normal
-            canvas.drawText(letters[i].first, column / 2, start + step * (i + every / 2f) + paint.textSize * 0.36f, paint)
+            canvas.drawText(letters[i].first, inset + column / 2, start + step * (i + every / 2f) + paint.textSize * 0.36f, paint)
         }
     }
 

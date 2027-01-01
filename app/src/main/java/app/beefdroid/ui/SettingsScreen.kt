@@ -131,6 +131,9 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 }
                 heading(R.string.alphabet)
                 switch(R.string.show_index, R.string.show_index_help, { Settings.showIndex }) { Settings.showIndex = it }
+                val side = segments(listOf(R.string.index_right, R.string.index_left), { if (Settings.indexLeft) 1 else 0 }) { Settings.indexLeft = it == 1 }
+                (side.layoutParams as LinearLayout.LayoutParams).leftMargin = c.dp(MARGIN + 24)
+                refreshers += { side.visibility = if (Settings.showIndex) View.VISIBLE else View.GONE }
                 val scripts = listOf(
                     option(R.string.index_all, R.string.index_all_help, RadioButton(c), { Settings.indexAllScripts }) { Settings.indexAllScripts = true },
                     option(R.string.index_latin, R.string.index_latin_help, RadioButton(c), { !Settings.indexAllScripts }) { Settings.indexAllScripts = false }
@@ -207,7 +210,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     /** Buttons in one piece, of which one is chosen. */
-    private fun LinearLayout.segments(titles: List<Int>, selected: () -> Int, tapped: (Int) -> Unit) {
+    private fun LinearLayout.segments(titles: List<Int>, selected: () -> Int, tapped: (Int) -> Unit): View {
         val buttons = titles.mapIndexed { i, title ->
             context.label(14f).apply {
                 setText(title)
@@ -230,6 +233,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         }
         put(group, FILL)
         (group.layoutParams as LinearLayout.LayoutParams).setMargins(context.dp(MARGIN), context.dp(4), context.dp(MARGIN), context.dp(4))
+        return group
     }
 
     private fun LinearLayout.switch(title: Int, help: Int, isOn: () -> Boolean, changed: (Boolean) -> Unit) =

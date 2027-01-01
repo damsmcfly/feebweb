@@ -150,6 +150,11 @@ object Settings {
         get() = prefs.getBoolean("show_index", true)
         set(value) = prefs.edit().putBoolean("show_index", value).apply()
 
+    /** For those who hold the phone in the left hand. */
+    var indexLeft: Boolean
+        get() = prefs.getBoolean("index_left", false)
+        set(value) = prefs.edit().putBoolean("index_left", value).apply()
+
     /** Whether the alphabetical index has an entry for each script besides Latin. */
     var indexAllScripts: Boolean
         get() = prefs.getBoolean("index_all_scripts", false)
