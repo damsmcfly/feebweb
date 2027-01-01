@@ -400,7 +400,7 @@ class MainActivity : Activity(), Player.Listener {
         val item = state?.item
         miniPlayer.visibility = if (item != null && (selected != BarItem.PLAYING || visit != null) && page == null) View.VISIBLE else View.GONE
         if (item == null) return
-        miniCover.show(Player.artwork, 10)
+        miniCover.show(Player.smallArtwork, 10)
         // The corners may have been changed in the settings
         miniCover.invalidateOutline()
         miniTitle.show(item.title)

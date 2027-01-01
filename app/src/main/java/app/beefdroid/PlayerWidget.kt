@@ -63,7 +63,7 @@ class PlayerWidget : AppWidgetProvider() {
 
         /** What the app knows right now, or what it knew last. */
         fun show(context: Context) {
-            if (Player.connection == Player.Connection.ON && Player.state != null) show(context, Player.state, Player.artwork)
+            if (Player.connection == Player.Connection.ON && Player.state != null) show(context, Player.state, Player.smallArtwork)
             else show(context, lastState, lastCover)
         }
 

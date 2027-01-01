@@ -55,6 +55,9 @@ object Player {
     var queue: List<QueueItem> = emptyList(); private set
     var artwork: Bitmap? = null; private set
 
+    /** The same for notifications, the widget and other small places. */
+    var smallArtwork: Bitmap? = null; private set
+
     /** The queue without the track we added to get back to the playlist, which is always the last one. */
     val visibleQueue: List<QueueItem>
         get() = if (Settings.returnPoint?.matches(queue.lastOrNull()) == true) queue.dropLast(1) else queue
@@ -119,6 +122,7 @@ object Player {
         playlists = emptyList()
         queue = emptyList()
         artwork = null
+        smallArtwork = null
         artworkKey = null
         steppingTo = null
         Thumbnails.clear()
@@ -248,14 +252,20 @@ object Player {
         artworkKey = key
         if (key == null) {
             artwork = null
+            smallArtwork = null
             notify(Change.ARTWORK)
             return
         }
-        load({ c -> c.currentArtwork()?.let { decode(it, ARTWORK_SIZE) } }, {
-            if (artworkKey == key) { artwork = it; notify(Change.ARTWORK) }
+        // As wide as the screen of an upright phone, so that it is sharp
+        val screen = strings.resources.displayMetrics.run { minOf(widthPixels, heightPixels) }.coerceIn(SMALL_ARTWORK, LARGEST_ARTWORK)
+        load({ c ->
+            val bytes = c.currentArtwork()
+            bytes?.let { decode(it, screen) } to bytes?.let { decode(it, SMALL_ARTWORK) }
+        }, { (large, small) ->
+            if (artworkKey == key) { artwork = large; smallArtwork = small; notify(Change.ARTWORK) }
         }) {
             // Forgetting the key means trying again at the next event
-            if (artworkKey == key) { artwork = null; artworkKey = null; notify(Change.ARTWORK) }
+            if (artworkKey == key) { artwork = null; smallArtwork = null; artworkKey = null; notify(Change.ARTWORK) }
         }
     }
 
@@ -442,7 +452,8 @@ object Player {
     }
 
     const val VOLUME_STEP = 4
-    private const val ARTWORK_SIZE = 800
+    private const val SMALL_ARTWORK = 400
+    private const val LARGEST_ARTWORK = 1600
     private const val MIN_DELAY = 1_000L
     private const val MAX_DELAY = 15_000L
 }

@@ -115,7 +115,7 @@ class PlaybackService : Service(), Player.Listener {
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, item?.artist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, item?.album)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, ((item?.duration ?: 0.0) * 1000).toLong().let { if (it > 0) it else -1 })
-                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, Player.artwork)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, Player.smallArtwork)
                 .build()
         )
         session.setPlaybackState(
@@ -202,7 +202,7 @@ class PlaybackService : Service(), Player.Listener {
             .setContentTitle(item?.title ?: getString(R.string.nothing_playing))
             .setContentText(item?.artist)
             .setSubText(listOfNotNull(Player.server?.displayName, SleepTimer.endsAt?.let { getString(R.string.pauses_at, clock(this, it)) }).joinToString(" · "))
-            .setLargeIcon(Player.artwork)
+            .setLargeIcon(Player.smallArtwork)
             .setContentIntent(openApp())
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
