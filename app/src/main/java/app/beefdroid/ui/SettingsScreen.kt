@@ -194,6 +194,9 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         fun name(id: String, night: Boolean) = if (id == Palette.TINTED) activity.getString(R.string.accent) else Palette.find(id, night).name
         darkColors.bind(activity.getString(R.string.dark_colors), name(Settings.darkPalette, true))
         lightColors.bind(activity.getString(R.string.light_colors), name(Settings.lightPalette, false))
+        // Android's setting may change at any time, so both matter then
+        darkColors.visibility = if (Settings.brightness == Settings.Brightness.LIGHT) View.GONE else View.VISIBLE
+        lightColors.visibility = if (Settings.brightness == Settings.Brightness.DARK) View.GONE else View.VISIBLE
     }
 
     private fun chooseColors(night: Boolean) = activity.choosePalette(if (night) R.string.dark_colors else R.string.light_colors, night) {
