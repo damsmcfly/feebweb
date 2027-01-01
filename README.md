@@ -18,7 +18,7 @@ Recently added and Search views, and covers in Folders need some setup. DeaDBeeF
 
 ## Releases
 
-Publish a release on GitHub with a tag like `v2.24`, the same number as `versionName`. The "Release" workflow
+Publish a release on GitHub with a tag like `v2.25`, the same number as `versionName`. The "Build APK" workflow
 builds the APK and attaches it. The app finds it under Settings > Update.
 
 ## Building the APK
@@ -30,8 +30,9 @@ builds the APK and attaches it. The app finds it under Settings > Update.
 
 **On the command line** (JDK 17 and the Android SDK): `./gradlew assembleDebug`
 
-`app/debug.keystore` is a throwaway key which lets new builds install over old ones. It is not secret.
-Use a private key of your own if you publish the app.
+Builds in this repository are signed with a private key from its secrets (`RELEASE_KEYSTORE_BASE64`,
+`RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`). All others use `app/debug.keystore`, which is
+public, so they don't install over the official ones.
 
 ## Security
 

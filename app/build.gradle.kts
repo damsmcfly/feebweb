@@ -11,13 +11,26 @@ android {
         applicationId = "app.rimokon"
         minSdk = 26
         targetSdk = 35
-        versionCode = 59
-        versionName = "2.24"
+        versionCode = 60
+        versionName = "2.25"
     }
 
     signingConfigs {
-        // Shared debug key, so that an APK from a new build installs over the previous one
+        // Shared debug key, for everybody who builds the app without the private one
         getByName("debug") { storeFile = file("debug.keystore") }
+        // The private key is only known to GitHub Actions
+        System.getenv("RELEASE_KEYSTORE_FILE")?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") { signingConfig = signingConfigs.findByName("release") }
     }
 
     compileOptions {
