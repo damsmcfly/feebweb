@@ -20,8 +20,8 @@ import app.beefdroid.core.LibraryTrack
 import app.beefdroid.core.alphabet
 import app.beefdroid.core.formatTime
 
-/** Browses and searches the media library of the player, for all views of the media tab except folders. */
-class LibraryScreen(activity: MainActivity) : Screen(activity) {
+/** Browses or searches the media library of the player. [kind] is any of [BarItem.media] except folders. */
+class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(activity) {
     private sealed class Row {
         class Header(val title: Int) : Row()
         class Group(val kind: LibraryKind, val group: LibraryGroup) : Row()
@@ -86,26 +86,26 @@ class LibraryScreen(activity: MainActivity) : Screen(activity) {
 
     // --- Screen ---
 
-    fun open(view: MediaScreen.View) {
+    override fun toTop() {
         generation++
         levels.clear()
-        levels += topLevel(view)
+        levels += topLevel()
         adapter.notifyDataSetChanged()
     }
 
-    private fun topLevel(view: MediaScreen.View): Level {
-        val name = activity.getString(view.title)
-        return when (view) {
-            MediaScreen.View.ARTISTS -> Level(name, LibraryKind.ARTISTS, LibraryFilter())
-            MediaScreen.View.GENRES -> Level(name, LibraryKind.GENRES, LibraryFilter())
-            MediaScreen.View.COMPOSERS -> Level(name, LibraryKind.COMPOSERS, LibraryFilter())
-            MediaScreen.View.SEARCH -> Level(name, null, LibraryFilter(), search = true)
+    private fun topLevel(): Level {
+        val name = activity.getString(kind.title)
+        return when (kind) {
+            BarItem.ARTISTS -> Level(name, LibraryKind.ARTISTS, LibraryFilter())
+            BarItem.GENRES -> Level(name, LibraryKind.GENRES, LibraryFilter())
+            BarItem.COMPOSERS -> Level(name, LibraryKind.COMPOSERS, LibraryFilter())
+            BarItem.SEARCH -> Level(name, null, LibraryFilter(), search = true)
             else -> Level(name, LibraryKind.ALBUMS, LibraryFilter())
         }
     }
 
     override fun show() {
-        if (levels.isEmpty()) open(Settings.mediaView)
+        if (levels.isEmpty()) toTop()
         display()
         check()
     }

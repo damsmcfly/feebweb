@@ -22,10 +22,12 @@ import android.widget.Toast
 import app.beefdroid.core.Playback
 import app.beefdroid.core.Playlist
 import app.beefdroid.core.Server
+import app.beefdroid.ui.BarItem
 import app.beefdroid.ui.CoverView
 import app.beefdroid.ui.FILL
+import app.beefdroid.ui.FilesScreen
+import app.beefdroid.ui.LibraryScreen
 import app.beefdroid.ui.MARGIN
-import app.beefdroid.ui.MediaScreen
 import app.beefdroid.ui.PlayingScreen
 import app.beefdroid.ui.PlaylistsScreen
 import app.beefdroid.ui.QueueScreen
@@ -50,16 +52,15 @@ import app.beefdroid.ui.tabBackground
 import app.beefdroid.ui.tint
 
 class MainActivity : Activity(), Player.Listener {
-    private class Tab(val icon: Int, val title: Int, val screen: Screen) {
-        lateinit var image: ImageView
-        lateinit var text: TextView
-        lateinit var button: View
-    }
+    /** An item of the bottom bar. */
+    private class Tab(val item: BarItem, val image: ImageView, val text: TextView, val button: View)
 
-    private lateinit var tabs: List<Tab>
+    private var tabs = emptyList<Tab>()
     private lateinit var playingScreen: PlayingScreen
     private lateinit var playlistsScreen: PlaylistsScreen
-    private lateinit var mediaScreen: MediaScreen
+    private lateinit var queueScreen: QueueScreen
+    /** Those which were opened so far. Each one keeps its place. */
+    private val mediaScreens = HashMap<BarItem, Screen>()
     private lateinit var serverScreen: ServerScreen
     private lateinit var settingsScreen: SettingsScreen
     private lateinit var content: FrameLayout
@@ -72,8 +73,10 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var miniArtist: TextView
     private lateinit var miniButton: ImageView
     private lateinit var topBar: View
-    private lateinit var tabBar: View
-    private var selected = 0
+    private lateinit var tabBar: LinearLayout
+    private var selected = BarItem.PLAYING
+    /** Where to go back to from a screen which isn't in the bar. */
+    private var previous: BarItem? = null
     private var started = false
 
     /** A full-size screen on top of the tabs: the settings, the choice of a player, or nothing. */
@@ -84,7 +87,15 @@ class MainActivity : Activity(), Player.Listener {
     /** The playlist shown on the playlists tab. */
     val selectedPlaylist: Playlist? get() = playlistsScreen.playlist
 
-    private val screen get() = page ?: tabs[selected].screen
+    private val screen get() = page ?: screenOf(selected)
+
+    private fun screenOf(item: BarItem): Screen = when (item) {
+        BarItem.PLAYING -> playingScreen
+        BarItem.PLAYLISTS -> playlistsScreen
+        BarItem.QUEUE -> queueScreen
+        BarItem.MEDIA -> screenOf(Settings.mediaView)
+        else -> mediaScreens.getOrPut(item) { if (item == BarItem.FOLDERS) FilesScreen(this) else LibraryScreen(this, item) }
+    }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -96,17 +107,11 @@ class MainActivity : Activity(), Player.Listener {
         applyLook()
         playingScreen = PlayingScreen(this)
         playlistsScreen = PlaylistsScreen(this)
-        mediaScreen = MediaScreen(this)
+        queueScreen = QueueScreen(this)
         serverScreen = ServerScreen(this)
         settingsScreen = SettingsScreen(this)
-        tabs = listOf(
-            Tab(R.drawable.ic_note, R.string.playing, playingScreen),
-            Tab(R.drawable.ic_list, R.string.playlists, playlistsScreen),
-            Tab(R.drawable.ic_queue, R.string.queue, QueueScreen(this)),
-            Tab(R.drawable.ic_library, R.string.media, mediaScreen)
-        )
-        selected = (savedInstanceState?.getInt("tab") ?: if (Settings.resumeTab) Settings.lastTab else Settings.startTab)
-            .coerceIn(tabs.indices)
+        val saved = savedInstanceState?.getString("tab")
+        selected = BarItem.values().find { it.name == saved } ?: if (Settings.resumeTab) Settings.lastTab else Settings.startTab
         page = when {
             Player.server == null || savedInstanceState?.getString("page") == "servers" -> serverScreen
             savedInstanceState?.getString("page") == "settings" -> settingsScreen
@@ -119,7 +124,7 @@ class MainActivity : Activity(), Player.Listener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt("tab", selected)
+        outState.putString("tab", selected.name)
         outState.putInt("section", settingsScreen.section?.ordinal ?: -1)
         outState.putString("page", when (page) { serverScreen -> "servers"; settingsScreen -> "settings"; else -> null })
     }
@@ -156,6 +161,7 @@ class MainActivity : Activity(), Player.Listener {
         when {
             screen.back() -> {}
             page != null && Player.server != null -> closePage()
+            page == null && selected !in Settings.barItems -> select(previous?.takeIf { it in Settings.barItems } ?: Settings.startTab)
             // Back to where the app starts, before leaving it
             page == null && !Settings.resumeTab && selected != Settings.startTab -> select(Settings.startTab)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -184,8 +190,12 @@ class MainActivity : Activity(), Player.Listener {
 
     fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
-    /** The names of the tabs, for the settings. */
-    val tabNames get() = tabs.map { getString(it.title) }
+    /** Shows the bottom bar as it is in the settings now. */
+    fun barChanged() {
+        if (selected !in Settings.barItems) selected = Settings.startTab
+        fillBar()
+        showBar()
+    }
 
     fun applyKeepScreenOn() {
         if (Settings.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -215,7 +225,7 @@ class MainActivity : Activity(), Player.Listener {
     override fun onPlayerChanged(change: Player.Change) {
         if (Player.server?.url != shownServer) {
             shownServer = Player.server?.url
-            tabs.forEach { it.screen.reset() }
+            (listOf(playingScreen, playlistsScreen, queueScreen) + mediaScreens.values).forEach { it.reset() }
             settingsScreen.reset()
             if (shownServer == null && page !== serverScreen) openServers()
         }
@@ -254,7 +264,7 @@ class MainActivity : Activity(), Player.Listener {
     private fun showMiniPlayer() {
         val state = Player.state
         val item = state?.item
-        miniPlayer.visibility = if (item != null && selected != 0 && page == null) View.VISIBLE else View.GONE
+        miniPlayer.visibility = if (item != null && selected != BarItem.PLAYING && page == null) View.VISIBLE else View.GONE
         if (item == null) return
         miniCover.show(Player.artwork, 10)
         // The corners may have been changed in the settings
@@ -294,22 +304,25 @@ class MainActivity : Activity(), Player.Listener {
 
     private fun chooseMedia(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        for (view in MediaScreen.View.values()) {
+        for (view in BarItem.media) {
             val item = menu.menu.add(Menu.NONE, view.ordinal, Menu.NONE, view.title)
             item.icon = getDrawable(view.icon)?.mutate()?.apply { setTint(color(R.color.text_dim)) }
         }
         if (Build.VERSION.SDK_INT >= 29) menu.setForceShowIcon(true)
         menu.setOnMenuItemClickListener {
-            mediaScreen.open(MediaScreen.View.values()[it.itemId])
-            select(tabs.indexOfFirst { tab -> tab.screen === mediaScreen })
+            Settings.mediaView = BarItem.values()[it.itemId]
+            screenOf(BarItem.MEDIA).toTop()
+            select(BarItem.MEDIA)
             true
         }
         menu.show()
     }
 
-    private fun select(index: Int) {
-        selected = index
-        Settings.lastTab = index
+    private fun select(item: BarItem) {
+        if (item !in Settings.barItems) previous = selected
+        selected = item
+        Settings.lastTab = item
+        page = null
         showScreen()
     }
 
@@ -320,19 +333,51 @@ class MainActivity : Activity(), Player.Listener {
             content.addView(view, FrameLayout.LayoutParams(FILL, FILL))
         }
         topBar.visibility = if (page != null) View.GONE else View.VISIBLE
-        tabBar.visibility = topBar.visibility
-        tabs.forEachIndexed { i, tab ->
-            val color = if (i == selected) R.color.accent else R.color.text_dim
+        screen.show()
+        showBar()
+        showStatus()
+        showMiniPlayer()
+    }
+
+    /** Also visible while its settings are open, to see what it will look like. */
+    fun showBar() {
+        tabBar.visibility = if (page == null || (page === settingsScreen && settingsScreen.section == SettingsScreen.Section.BAR)) View.VISIBLE else View.GONE
+        for (tab in tabs) {
+            val isSelected = tab.item == selected
+            val color = if (isSelected) R.color.accent else R.color.text_dim
             tab.image.tint(color)
             tab.text.setTextColor(color(color))
-            tab.button.isSelected = i == selected
-            tab.button.background = if (i == selected) tabBackground() else null
+            tab.button.isSelected = isSelected
+            tab.button.background = if (isSelected) tabBackground() else null
             // A background may bring its own padding
             tab.button.setPadding(0, 0, 0, 0)
         }
-        screen.show()
-        showStatus()
-        showMiniPlayer()
+    }
+
+    private fun fillBar() {
+        val side = isLandscape
+        tabBar.removeAllViews()
+        tabs = Settings.barItems.map { item ->
+            val image = icon(item.icon)
+            val text = label(12f).apply { setText(item.title); gravity = Gravity.CENTER }
+            val button = tabBar.put(column {
+                gravity = Gravity.CENTER
+                put(image, 24, 24)
+                put(text, FILL)
+                if (item == BarItem.MEDIA) {
+                    setOnClickListener { chooseMedia(this) }
+                    // Back to where we left it
+                    setOnLongClickListener { select(item); true }
+                } else {
+                    setOnClickListener {
+                        // Tapping it once more leads out of everything that was opened there
+                        if (page == null && selected == item) screenOf(item).toTop()
+                        select(item)
+                    }
+                }
+            }, if (side) FILL else 0, if (side) 0 else 60, 1f)
+            Tab(item, image, text, button)
+        }
     }
 
     private fun build(): View {
@@ -373,28 +418,12 @@ class MainActivity : Activity(), Player.Listener {
             put(iconButton(R.drawable.ic_previous, R.string.previous) { Player.run { it.previous() } }, 48, 48)
             put(miniButton, 48, 48)
             put(iconButton(R.drawable.ic_next, R.string.next) { Player.run { it.next() } }, 48, 48)
-            setOnClickListener { select(0) }
+            setOnClickListener { select(BarItem.PLAYING) }
         }
         // In landscape height is scarce, so the tabs go to the side
         val side = isLandscape
-        tabBar = (if (side) column() else row()).apply {
-            tabs.forEachIndexed { i, tab ->
-                tab.image = icon(tab.icon)
-                tab.text = label(12f).apply { setText(tab.title); gravity = Gravity.CENTER }
-                tab.button = put(column {
-                    gravity = Gravity.CENTER
-                    put(tab.image, 24, 24)
-                    put(tab.text, FILL)
-                    if (tab.screen === mediaScreen) {
-                        setOnClickListener { chooseMedia(this) }
-                        // Back to where we left it
-                        setOnLongClickListener { select(i); true }
-                    } else {
-                        setOnClickListener { select(i) }
-                    }
-                }, if (side) FILL else 0, if (side) 0 else 60, 1f)
-            }
-        }
+        tabBar = if (side) column() else row()
+        fillBar()
         val main = column {
             put(topBar, FILL)
             put(content, FILL, 0, 1f)

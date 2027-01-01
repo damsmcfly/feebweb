@@ -17,6 +17,9 @@ abstract class Screen(protected val activity: MainActivity) {
     /** Called when the app connected to another player. */
     open fun reset() {}
 
+    /** Leaves everything that was opened inside of the screen. Takes effect with [show]. */
+    open fun toTop() {}
+
     /** Returns true if the back button was used up. */
     open fun back() = false
 }

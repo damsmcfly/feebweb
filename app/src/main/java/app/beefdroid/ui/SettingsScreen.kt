@@ -39,6 +39,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     enum class Section(val icon: Int, val title: Int, val help: Int) {
         PLAYER(R.drawable.ic_computer, R.string.player, R.string.player_help),
         STARTUP(R.drawable.ic_home, R.string.startup, R.string.startup_help),
+        BAR(R.drawable.ic_bar, R.string.bar, R.string.bar_section_help),
         DISPLAY(R.drawable.ic_phone, R.string.display, R.string.display_help),
         PLAYBACK(R.drawable.ic_queue, R.string.playback, R.string.playback_help),
         ARTWORK(R.drawable.ic_album, R.string.album_artwork, R.string.album_artwork_help),
@@ -71,7 +72,10 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     private fun showSection() {
+        // The bar may have changed
+        refreshOptions()
         title.setText(section?.title ?: R.string.settings)
+        activity.showBar()
         val page = pages[section] ?: index
         if (scroll.getChildAt(0) === page) return
         scroll.removeAllViews()
@@ -104,6 +108,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                 startTab.put(c.icon(R.drawable.ic_expand, R.color.text_dim), 32, 32)
                 put(startTab, FILL)
             }
+            Section.BAR -> put(BarEditor(c), FILL)
             Section.DISPLAY -> {
                 switch(R.string.keep_screen_on, R.string.keep_screen_on_help, { Settings.keepScreenOn }) {
                     Settings.keepScreenOn = it
@@ -184,7 +189,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private fun refreshOptions() {
         refreshers.forEach { it() }
         showFolders()
-        startTab.bind(activity.getString(R.string.start_tab), activity.tabNames[Settings.startTab.coerceIn(activity.tabNames.indices)])
+        startTab.bind(activity.getString(R.string.start_tab), activity.getString(Settings.startTab.title))
         showColors()
         startTab.isEnabled = !Settings.resumeTab
         startTab.alpha = if (Settings.resumeTab) 0.4f else 1f
@@ -226,8 +231,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     private fun chooseStartTab() {
         val menu = PopupMenu(activity, startTab, Gravity.END)
-        activity.tabNames.forEachIndexed { i, name -> menu.menu.add(Menu.NONE, i, Menu.NONE, name) }
-        menu.setOnMenuItemClickListener { Settings.startTab = it.itemId; refreshOptions(); true }
+        for (item in Settings.barItems) menu.menu.add(Menu.NONE, item.ordinal, Menu.NONE, item.title)
+        menu.setOnMenuItemClickListener { Settings.startTab = BarItem.values()[it.itemId]; refreshOptions(); true }
         menu.show()
     }
 

@@ -437,6 +437,16 @@ class CoreTest {
         assertNull(Palette.find("warm", true).accent(Tone.RED))
     }
 
+    @Test fun barItems() {
+        val all = Tone.values().toList()
+        val default = listOf(Tone.RED, Tone.BLUE)
+        assertEquals(default, BarItems.parse(null, all, default))
+        assertEquals(default, BarItems.parse("GONE,", all, default))
+        assertEquals(listOf(Tone.PINK, Tone.RED), BarItems.parse("PINK,GONE,RED,PINK", all, default))
+        assertEquals(BarItems.MAX, BarItems.parse(BarItems.format(all), all, default).size)
+        assertEquals(default, BarItems.parse(BarItems.format(default), all, listOf(Tone.TEAL)))
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

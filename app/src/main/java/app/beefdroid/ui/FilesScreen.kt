@@ -72,7 +72,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         display()
     }
 
-    fun toTop() {
+    override fun toTop() {
         while (levels.size > first + 1) levels.removeAt(levels.lastIndex)
     }
 

@@ -5,12 +5,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
+import app.beefdroid.core.BarItems
 import app.beefdroid.core.Colors
 import app.beefdroid.core.Palette
 import app.beefdroid.core.ReturnPoint
 import app.beefdroid.core.Tone
+import app.beefdroid.ui.BarItem
 import app.beefdroid.ui.MARGIN
-import app.beefdroid.ui.MediaScreen
 
 /** How the app looks and behaves. The computers to connect to are kept by [Player]. */
 object Settings {
@@ -119,17 +120,29 @@ object Settings {
         get() = prefs.getBoolean("resume_tab", false)
         set(value) = prefs.edit().putBoolean("resume_tab", value).apply()
 
-    var startTab: Int
-        get() = prefs.getInt("start_tab", 0)
-        set(value) = prefs.edit().putInt("start_tab", value).apply()
+    /** What the bottom bar shows, in this order. There is always at least one. */
+    var barItems: List<BarItem>
+        get() = BarItems.parse(prefs.getString("bar_items", null), BarItem.values().toList(), BarItem.default)
+        set(value) = prefs.edit().putString("bar_items", BarItems.format(value)).apply()
 
-    var lastTab: Int
-        get() = prefs.getInt("last_tab", 0)
-        set(value) = prefs.edit().putInt("last_tab", value).apply()
+    var startTab: BarItem
+        get() = barItem("start_item", "start_tab")
+        set(value) = prefs.edit().putString("start_item", value.name).apply()
 
-    /** What the media tab shows. */
-    var mediaView: MediaScreen.View
-        get() = MediaScreen.View.values().find { it.name == prefs.getString("media_view", null) } ?: MediaScreen.View.FOLDERS
+    var lastTab: BarItem
+        get() = barItem("last_item", "last_tab")
+        set(value) = prefs.edit().putString("last_item", value.name).apply()
+
+    /** Up to version 2.6 only the position was saved, as [oldKey]. Falls back to the first one in the bar. */
+    private fun barItem(key: String, oldKey: String): BarItem {
+        val items = barItems
+        val name = prefs.getString(key, null) ?: BarItem.default.getOrNull(prefs.getInt(oldKey, 0))?.name
+        return items.find { it.name == name } ?: items.first()
+    }
+
+    /** What was last chosen from the media menu. */
+    var mediaView: BarItem
+        get() = BarItem.media.find { it.name == prefs.getString("media_view", null) } ?: BarItem.FOLDERS
         set(value) = prefs.edit().putString("media_view", value.name).apply()
 
     /** Whether the alphabetical index has an entry for each script besides Latin. */
