@@ -42,10 +42,10 @@ object Settings {
     }
 
     /** Android's own setting is followed unless the user chooses otherwise. */
-    enum class Brightness(val title: Int, val help: Int) {
-        SYSTEM(R.string.theme_system, R.string.theme_system_help),
-        DARK(R.string.theme_dark, 0),
-        LIGHT(R.string.theme_light, 0)
+    enum class Brightness(val title: Int) {
+        SYSTEM(R.string.theme_system),
+        DARK(R.string.theme_dark),
+        LIGHT(R.string.theme_light)
     }
 
     /** Half the width of the artwork, which makes it a circle. */
@@ -144,6 +144,11 @@ object Settings {
     var mediaView: BarItem
         get() = BarItem.media.find { it.name == prefs.getString("media_view", null) } ?: BarItem.FOLDERS
         set(value) = prefs.edit().putString("media_view", value.name).apply()
+
+    /** Whether long lists have an alphabetical index at all. */
+    var showIndex: Boolean
+        get() = prefs.getBoolean("show_index", true)
+        set(value) = prefs.edit().putBoolean("show_index", value).apply()
 
     /** Whether the alphabetical index has an entry for each script besides Latin. */
     var indexAllScripts: Boolean

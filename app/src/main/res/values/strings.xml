@@ -18,6 +18,8 @@
     <string name="info_specs">Specs</string>
     <string name="queue">Queue</string>
     <string name="alphabet">Alphabetical index</string>
+    <string name="show_index">Show the index</string>
+    <string name="show_index_help">Letters beside long lists. Slide over them to move through the list quickly.</string>
     <string name="index_all">All scripts</string>
     <string name="index_all_help">#, A to Z, then one sign for each other script, such as Я, あ or 漢.</string>
     <string name="index_latin">Latin letters only</string>
@@ -202,12 +204,11 @@
     <string name="light_colors">In light mode</string>
     <string name="theme">Theme</string>
     <string name="theme_system">System</string>
-    <string name="theme_system_help">Light or dark, as set in Android.</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="startup">Startup</string>
     <string name="fixed_tab">Fixed tab</string>
-    <string name="fixed_tab_help">Always open the tab you choose below.</string>
+    <string name="fixed_tab_help">Always open the same tab.</string>
     <string name="resume_tab">Resume last tab</string>
     <string name="resume_tab_help">Open the tab you used last.</string>
     <string name="start_tab">Startup tab</string>

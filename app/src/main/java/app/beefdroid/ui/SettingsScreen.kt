@@ -107,11 +107,13 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
             }
             Section.STARTUP -> {
                 option(R.string.fixed_tab, R.string.fixed_tab_help, RadioButton(c), { !Settings.resumeTab }) { Settings.resumeTab = false }
-                option(R.string.resume_tab, R.string.resume_tab_help, RadioButton(c), { Settings.resumeTab }) { Settings.resumeTab = true }
                 startTab.setOnClickListener { chooseStartTab() }
                 startTab.background = c.rowBackground()
                 startTab.put(c.icon(R.drawable.ic_expand, R.color.text_dim), 32, 32)
+                // Further in, as it belongs to the option above
+                startTab.setPadding(c.dp(MARGIN + 24), startTab.paddingTop, startTab.paddingRight, startTab.paddingBottom)
                 put(startTab, FILL)
+                option(R.string.resume_tab, R.string.resume_tab_help, RadioButton(c), { Settings.resumeTab }) { Settings.resumeTab = true }
             }
             Section.BAR -> put(BarEditor(c), FILL)
             Section.DISPLAY -> {
@@ -128,8 +130,15 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                     put(widget, FILL)
                 }
                 heading(R.string.alphabet)
-                option(R.string.index_all, R.string.index_all_help, RadioButton(c), { Settings.indexAllScripts }) { Settings.indexAllScripts = true }
-                option(R.string.index_latin, R.string.index_latin_help, RadioButton(c), { !Settings.indexAllScripts }) { Settings.indexAllScripts = false }
+                switch(R.string.show_index, R.string.show_index_help, { Settings.showIndex }) { Settings.showIndex = it }
+                val scripts = listOf(
+                    option(R.string.index_all, R.string.index_all_help, RadioButton(c), { Settings.indexAllScripts }) { Settings.indexAllScripts = true },
+                    option(R.string.index_latin, R.string.index_latin_help, RadioButton(c), { !Settings.indexAllScripts }) { Settings.indexAllScripts = false }
+                )
+                for (row in scripts) {
+                    row.setPadding(c.dp(MARGIN + 24), row.paddingTop, row.paddingRight, row.paddingBottom)
+                    refreshers += { row.visibility = if (Settings.showIndex) View.VISIBLE else View.GONE }
+                }
             }
             Section.PLAYBACK -> {
                 switch(R.string.return_after_queue, R.string.return_after_queue_help, { Settings.returnAfterQueue }) { Settings.returnAfterQueue = it }
@@ -156,7 +165,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
             }
             Section.APPEARANCE -> {
                 heading(R.string.theme)
-                for (b in Settings.Brightness.values()) option(b.title, b.help, RadioButton(c), { Settings.brightness == b }) {
+                segments(Settings.Brightness.values().map { it.title }, { Settings.brightness.ordinal }) {
+                    val b = Settings.Brightness.values()[it]
                     if (b != Settings.brightness) {
                         Settings.brightness = b
                         // Android 12 and later start the activity again by themselves if necessary
@@ -182,7 +192,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     /** A row with a switch or radio button at its end. The whole row can be tapped. */
-    private fun LinearLayout.option(title: Int, help: Int, control: CompoundButton, isOn: () -> Boolean, tapped: () -> Unit) {
+    private fun LinearLayout.option(title: Int, help: Int, control: CompoundButton, isOn: () -> Boolean, tapped: () -> Unit): RowView {
         val row = RowView(context, hasIcon = false)
         row.subtitle.maxLines = 5
         row.bind(context.getString(title), if (help == 0) "" else context.getString(help))
@@ -193,7 +203,33 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         row.put(control)
         row.setOnClickListener { tapped(); refreshOptions() }
         refreshers += { control.isChecked = isOn() }
-        put(row, FILL)
+        return put(row, FILL)
+    }
+
+    /** Buttons in one piece, of which one is chosen. */
+    private fun LinearLayout.segments(titles: List<Int>, selected: () -> Int, tapped: (Int) -> Unit) {
+        val buttons = titles.mapIndexed { i, title ->
+            context.label(14f).apply {
+                setText(title)
+                gravity = Gravity.CENTER
+                setOnClickListener { tapped(i); refreshOptions() }
+            }
+        }
+        val group = context.row {
+            background = context.rounded(R.color.surface, 8)
+            setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
+            for (b in buttons) put(b, 0, 42, 1f)
+        }
+        refreshers += {
+            buttons.forEachIndexed { i, b ->
+                val isSelected = i == selected()
+                b.isSelected = isSelected
+                b.background = if (isSelected) context.rounded(R.color.accent, 6) else null
+                b.setTextColor(context.color(if (isSelected) R.color.on_accent else R.color.text))
+            }
+        }
+        put(group, FILL)
+        (group.layoutParams as LinearLayout.LayoutParams).setMargins(context.dp(MARGIN), context.dp(4), context.dp(MARGIN), context.dp(4))
     }
 
     private fun LinearLayout.switch(title: Int, help: Int, isOn: () -> Boolean, changed: (Boolean) -> Unit) =
@@ -204,8 +240,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         showFolders()
         startTab.bind(activity.getString(R.string.start_tab), activity.getString(Settings.startTab.title))
         showColors()
-        startTab.isEnabled = !Settings.resumeTab
-        startTab.alpha = if (Settings.resumeTab) 0.4f else 1f
+        startTab.visibility = if (Settings.resumeTab) View.GONE else View.VISIBLE
     }
 
     private fun showColors() {

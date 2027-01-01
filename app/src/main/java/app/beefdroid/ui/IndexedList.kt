@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.beefdroid.R
+import app.beefdroid.Settings
 import kotlin.math.ceil
 
 /** A list with an alphabetical index beside it, and a message for when it is empty. */
@@ -42,7 +43,7 @@ class IndexedList(context: Context) : LinearLayout(context) {
     /** Each letter with the position of its first row. Without any, the list gets the whole width. */
     fun setLetters(letters: List<Pair<String, Int>>) {
         index.letters = letters
-        index.visibility = if (letters.isEmpty()) GONE else VISIBLE
+        index.visibility = if (letters.isEmpty() || !Settings.showIndex) GONE else VISIBLE
     }
 
     private fun jump(letter: String, position: Int) {
