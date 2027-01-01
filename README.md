@@ -39,4 +39,8 @@ Rimokon is unofficial, and not affiliated with the authors of foobar2000 or Beef
 
 ## License
 
-[MIT](LICENSE)
+Copyright © 2026 Damien Gosset ([sweeep.fr](https://www.sweeep.fr/))
+
+Rimokon is free software under the [MIT License](https://github.com/damsmcfly/rimokon-for-foobar2000/blob/main/LICENSE).
+You may use, change and share it, as long as you keep the
+copyright notice and the license with it.
