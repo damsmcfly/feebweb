@@ -24,7 +24,7 @@ import kotlin.math.abs
 /**
  * Small covers for track lists and folders. Main thread only.
  *
- * They are slow to get: Beefweb only serves full-size images, and foobar2000 looks them up one by one on its
+ * They are slow to get: the official Beefweb only serves full-size images, and foobar2000 looks them up one by one on its
  * main thread. So tracks of the same album share one, and small copies are kept on the phone. What is on
  * screen goes first, then the next rows. When there is nothing else to do, the covers of all playlists are
  * saved in advance, and those which aren't in any playlist anymore are deleted.
@@ -315,7 +315,7 @@ object Thumbnails {
 
     private fun folderRequest(key: String, root: FsEntry, folder: FsEntry) =
         request(key, File(pictureFolderOf(Player.server?.url), nameOf(key)), Source.FOLDER) { c ->
-            c.folderArtwork(root.path, folder.path) { bytes -> Player.decode(bytes, size)?.takeUnless(::isBlank) }
+            c.folderArtwork(root.path, folder.path, size) { bytes -> Player.decode(bytes, size)?.takeUnless(::isBlank) }
         }
 
     /** Only one color all over: a leftover file rather than a cover. */
@@ -337,7 +337,7 @@ object Thumbnails {
         if (cached != null) return display(view, cached)
         if (key in missing) return
         val file = File(libraryFolderOf(Player.server?.url), nameOf(key))
-        request(key, file, Source.LIBRARY) { c -> c.libraryArtwork(ref)?.let { Player.decode(it, size) } }.views += view
+        request(key, file, Source.LIBRARY) { c -> c.libraryArtwork(ref, size)?.let { Player.decode(it, size) } }.views += view
         next()
     }
 
@@ -392,7 +392,7 @@ object Thumbnails {
 
     private fun trackRequest(key: String, playlist: String, track: Track) =
         request(key, File(folderOf(Player.server?.url), nameOf(key)), Source.TRACK) { c ->
-            c.artwork(playlist, track.index) { wait, download, bytes ->
+            c.artwork(playlist, track.index, size) { wait, download, bytes ->
                 Player.main.post {
                     timings += Timing(wait, download, bytes)
                     if (timings.size > 20) timings.removeFirst()

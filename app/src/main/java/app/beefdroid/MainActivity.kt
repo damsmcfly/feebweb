@@ -359,7 +359,7 @@ class MainActivity : Activity(), Player.Listener {
         tabBar.removeAllViews()
         tabs = Settings.barItems.map { item ->
             val image = icon(item.icon)
-            val text = label(12f).apply { setText(item.title); gravity = Gravity.CENTER }
+            val text = label(12f).apply { setText(item.short); gravity = Gravity.CENTER }
             val button = tabBar.put(column {
                 gravity = Gravity.CENTER
                 put(image, 24, 24)

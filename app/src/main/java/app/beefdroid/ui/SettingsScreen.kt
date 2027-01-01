@@ -18,6 +18,7 @@ import app.beefdroid.Player
 import app.beefdroid.R
 import app.beefdroid.Settings
 import app.beefdroid.core.FolderSetup
+import app.beefdroid.core.LibraryInfo
 import app.beefdroid.core.Outputs
 import app.beefdroid.core.Palette
 
@@ -35,6 +36,9 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     /** Bring the switches and radio buttons in line with the settings. */
     private val refreshers = ArrayList<() -> Unit>()
     private var outputs: Outputs? = null
+
+    /** Whether the player finds the pictures of folders itself. */
+    private var foldersBuiltIn = false
 
     enum class Section(val icon: Int, val title: Int, val help: Int) {
         PLAYER(R.drawable.ic_computer, R.string.player, R.string.player_help),
@@ -212,7 +216,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private fun showFolders() {
         val without = Thumbnails.foldersWithout
         val lines = listOfNotNull(
-            activity.getString(if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off),
+            activity.getString(if (foldersBuiltIn) R.string.folder_covers_built_in else if (Settings.foldersServed) R.string.folder_covers_on else R.string.folder_covers_off),
             Thumbnails.foldersLeft.takeIf { it > 0 }?.let { activity.getString(R.string.folders_left, it) },
             without.lastOrNull()?.let { activity.getString(R.string.folders_without, without.size, it) },
             Thumbnails.folderProblem?.let { activity.getString(R.string.folder_problem, it) }
@@ -222,7 +226,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     /** Beefweb needs a few lines in its configuration, which depend on the music folders. */
     private fun explainFolders() = Player.load({ it.roots() }, { roots ->
-        if (roots.isEmpty()) activity.toast(R.string.no_roots)
+        if (foldersBuiltIn) activity.toast(R.string.no_setup)
+        else if (roots.isEmpty()) activity.toast(R.string.no_roots)
         else {
             val config = FolderSetup.config(roots.map { it.path })
             activity.explain(R.string.folder_covers, activity.getString(R.string.folder_setup, config), R.string.send_text) { activity.share(config) }
@@ -346,6 +351,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         }
         showArtwork()
         loadOutputs()
+        Player.load({ LibraryInfo.FOLDER_ARTWORK in it.features() }, { foldersBuiltIn = it; showFolders() }) {}
     }
 
     override fun update(change: Player.Change) {
@@ -359,7 +365,10 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         }
     }
 
-    override fun reset() { outputs = null }
+    override fun reset() {
+        outputs = null
+        foldersBuiltIn = false
+    }
 
     private fun showArtwork() {
         Thumbnails.stats {

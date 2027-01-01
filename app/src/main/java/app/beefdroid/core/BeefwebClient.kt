@@ -100,10 +100,11 @@ class BeefwebClient(val server: Server) {
 
     /**
      * Cover of a track in a playlist, or null if there is none. [measured] gets the milliseconds until the
-     * player answered, those of the download, and the size.
+     * player answered, those of the download, and the number of bytes. [size] is how many pixels are enough for the
+     * shorter side; only the extended version of beefweb makes use of it.
      */
-    fun artwork(playlist: String, index: Int, measured: (Long, Long, Int) -> Unit = { _, _, _ -> }): ByteArray? =
-        image("api/artwork/${path(playlist)}/$index", measured)
+    fun artwork(playlist: String, index: Int, size: Int = 0, measured: (Long, Long, Int) -> Unit = { _, _, _ -> }): ByteArray? =
+        image("api/artwork/${path(playlist)}/$index?size=$size", measured)
 
     private fun image(path: String, measured: (Long, Long, Int) -> Unit = { _, _, _ -> }): ByteArray? = try {
         val c = open(path)
@@ -257,10 +258,14 @@ class BeefwebClient(val server: Server) {
     /**
      * The picture which represents a folder, or null if there is none: a file inside it, or the one in the tags of
      * its songs, or else the same in its subfolders and theirs, as in genre/artist/album. Tries another one if [decode] can't use the first.
-     * Beefweb can list all files, but only serves those in folders which its configuration maps to a URL; see
+     * The extended version of beefweb does all this itself, for a picture of [size] pixels. The official one can list all files, but only serves those in folders which its configuration maps to a URL; see
      * [FolderSetup].
      */
-    fun <T : Any> folderArtwork(root: String, folder: String, decode: (ByteArray) -> T?): T? {
+    fun <T : Any> folderArtwork(root: String, folder: String, size: Int = 0, decode: (ByteArray) -> T?): T? {
+        if (LibraryInfo.FOLDER_ARTWORK in features()) {
+            val bytes = image(folderArtworkPath(folder, size)) ?: return null
+            return decode(bytes) ?: throw UnreadableException("$folder: not a usable picture")
+        }
         val search = FolderSearch(root, decode)
         search.run(folder, FOLDER_DEPTH)?.let { return it }
         if (search.problem.isEmpty()) return null
@@ -268,6 +273,8 @@ class BeefwebClient(val server: Server) {
         else if (search.served) UnreadableException(search.problem)
         else NotServedException(search.problem)
     }
+
+    private fun folderArtworkPath(folder: String, size: Int) = "api/browser/artwork?path=${encode(folder)}&size=$size"
 
     private inner class FolderSearch<T : Any>(val root: String, val decode: (ByteArray) -> T?) {
         var problem = ""
@@ -345,6 +352,15 @@ class BeefwebClient(val server: Server) {
         val pictures = Parse.folderPictures(entries)
         report.append("\nPictures among them: ${pictures.size}")
         if (pictures.isEmpty()) report.append("\n\n").append(names.take(25).joinToString("\n"))
+        if (LibraryInfo.FOLDER_ARTWORK in features()) {
+            val start = System.nanoTime()
+            val result = try {
+                image(folderArtworkPath(folder, 200))?.let(describe) ?: "No picture found, neither in files nor in the tags of songs"
+            } catch (e: Exception) {
+                "${e.javaClass.simpleName}: ${e.message}"
+            }
+            return report.append("\n\nSearch by Beefweb: $result, ${(System.nanoTime() - start) / 1_000_000} ms").toString()
+        }
         val songs = Parse.songs(entries)
         report.append("\nSongs which may contain one: ${songs.size}")
         for (picture in pictures.take(3) + songs.take(2)) {
@@ -369,7 +385,20 @@ class BeefwebClient(val server: Server) {
 
     // --- Media library (only in the extended version of beefweb) ---
 
-    fun libraryInfo(): LibraryInfo = ParseLibrary.info(getJson("api/library"))
+    fun libraryInfo(): LibraryInfo = ParseLibrary.info(getJson("api/library")).also { features = it.features }
+
+    @Volatile private var features: Set<String>? = null
+
+    /** What the player can do besides the official API. Asked again for every connection, as it may have been updated. */
+    fun features(): Set<String> = features ?: try {
+        libraryInfo().features
+    } catch (e: ApiException) {
+        if (e.status != 404) throw e
+        emptySet<String>().also { features = it }
+    }
+
+    fun recentAlbums(count: Int): RecentAlbums =
+        ParseLibrary.recent(getJson("api/library/albums", listOf("sort" to "added") + page(0, count)))
 
     fun libraryGroups(kind: LibraryKind, filter: LibraryFilter, offset: Int, count: Int): LibraryPage<LibraryGroup> =
         ParseLibrary.groups(getJson("api/library/${kind.path}", filter.parameters() + page(offset, count)))
@@ -379,8 +408,8 @@ class BeefwebClient(val server: Server) {
 
     private fun page(offset: Int, count: Int) = listOf("offset" to offset.toString(), "count" to count.toString())
 
-    fun libraryArtwork(ref: LibraryRef): ByteArray? =
-        image("api/library/artwork?path=${encode(ref.path)}&subsong=${ref.subsong}")
+    fun libraryArtwork(ref: LibraryRef, size: Int = 0): ByteArray? =
+        image("api/library/artwork?path=${encode(ref.path)}&subsong=${ref.subsong}&size=$size")
 
     fun addFromLibrary(playlist: String, filter: LibraryFilter, replace: Boolean, play: Boolean) {
         val body = JSONObject().put("plref", playlist).put("replace", replace).put("play", play)
@@ -395,6 +424,7 @@ class BeefwebClient(val server: Server) {
      * The first event names everything. [onOpen] receives a handle that ends the stream when closed.
      */
     fun listen(onOpen: (AutoCloseable) -> Unit, onEvent: (Set<String>) -> Unit) {
+        features = null
         val c = open(
             "api/query/events",
             listOf("player", "playlists", "playlistItems", "playQueue").map { it to "true" }

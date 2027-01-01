@@ -19,17 +19,26 @@ import app.beefdroid.core.LibraryKind
 import app.beefdroid.core.LibraryTrack
 import app.beefdroid.core.alphabet
 import app.beefdroid.core.formatTime
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** Browses or searches the media library of the player. [kind] is any of [BarItem.media] except folders. */
 class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(activity) {
     private sealed class Row {
-        class Header(val title: Int) : Row()
+        class Header(val title: String) : Row()
         class Group(val kind: LibraryKind, val group: LibraryGroup) : Row()
         class Song(val track: LibraryTrack, val showAlbum: Boolean) : Row()
     }
 
-    /** A list on the way to the current one. [kind] is null for a list of tracks, and [search] for the results of a search. */
-    private class Level(val title: String, val kind: LibraryKind?, val filter: LibraryFilter, val search: Boolean = false) {
+    /**
+     * A list on the way to the current one. [kind] is null for a list of tracks. [search] is for the results of a search,
+     * and [recent] for the newest albums.
+     */
+    private class Level(
+        val title: String, val kind: LibraryKind?, val filter: LibraryFilter, val search: Boolean = false, val recent: Boolean = false
+    ) {
         val rows = ArrayList<Row>()
         var isLoaded = false
         var isLoading = false
@@ -100,6 +109,7 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
             BarItem.GENRES -> Level(name, LibraryKind.GENRES, LibraryFilter())
             BarItem.COMPOSERS -> Level(name, LibraryKind.COMPOSERS, LibraryFilter())
             BarItem.SEARCH -> Level(name, null, LibraryFilter(), search = true)
+            BarItem.RECENT -> Level(name, LibraryKind.ALBUMS, LibraryFilter(), recent = true)
             else -> Level(name, LibraryKind.ALBUMS, LibraryFilter())
         }
     }
@@ -127,9 +137,9 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
         return true
     }
 
-    /** Tracks have no index, because they are in the order of their albums. */
+    /** Tracks have no index, because they are in the order of their albums, and neither have the newest albums. */
     private fun showIndex(l: Level) = content.setLetters(
-        if (l.kind == null) emptyList()
+        if (l.kind == null || l.recent) emptyList()
         else alphabet(l.rows.map { (it as? Row.Group)?.group?.name.orEmpty() }, Settings.indexAllScripts)
     )
 
@@ -164,7 +174,7 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
 
     private fun showCount() {
         val l = level
-        count.visibility = if (l.search || l.rows.isEmpty()) View.GONE else View.VISIBLE
+        count.visibility = if (l.search || l.recent || l.rows.isEmpty()) View.GONE else View.VISIBLE
         count.text = if (l.isLoaded) l.rows.size.toString() else activity.getString(R.string.loading)
     }
 
@@ -204,10 +214,48 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
         val l = levels.lastOrNull() ?: return
         if (l.isLoaded || info?.isReady != true) return
         if (l.search) return search()
+        if (l.recent) return loadRecent(l)
         generation++
         l.isLoading = true
         empty.show(activity.getString(R.string.loading))
         loadPart(l, 0, ArrayList())
+    }
+
+    private fun loadRecent(l: Level) {
+        if (LibraryInfo.RECENT_ALBUMS !in info?.features.orEmpty()) return empty.show(activity.getString(R.string.recent_missing))
+        val g = ++generation
+        if (l.rows.isEmpty()) empty.show(activity.getString(R.string.loading))
+        Player.load({ it.recentAlbums(RECENT) }, { found ->
+            if (g == generation) {
+                if (found.percent != null) {
+                    empty.show(activity.getString(R.string.reading_dates, found.percent))
+                    Player.main.postDelayed({ if (g == generation && list.isShown) loadRecent(l) }, 1500)
+                } else {
+                    l.rows.clear()
+                    var last = ""
+                    for (album in found.items) {
+                        val period = periodOf(album.added)
+                        if (period != last) l.rows += Row.Header(period)
+                        last = period
+                        l.rows += Row.Group(LibraryKind.ALBUMS, album)
+                    }
+                    l.isLoaded = true
+                    empty.show(activity.getString(R.string.nothing_here))
+                    adapter.notifyDataSetChanged()
+                }
+            }
+        }) { if (g == generation) empty.show(it) }
+    }
+
+    private fun periodOf(seconds: Long): String {
+        if (seconds <= 0) return activity.getString(R.string.unknown)
+        val day = Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).toLocalDate()
+        val today = LocalDate.now()
+        return when {
+            day >= today -> activity.getString(R.string.today)
+            day > today.minusDays(7) -> activity.getString(R.string.last_days)
+            else -> day.format(DateTimeFormatter.ofPattern("LLLL yyyy")).replaceFirstChar { it.uppercase() }
+        }
     }
 
     /** Loads the list in parts, and shows the first one while the others are on their way. */
@@ -261,7 +309,7 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
         if (l.rows.isEmpty()) empty.show(activity.getString(R.string.loading))
         Player.load({ c ->
             val rows = ArrayList<Row>()
-            fun put(header: Int, found: List<Row>) { if (found.isNotEmpty()) { rows += Row.Header(header); rows += found } }
+            fun put(header: Int, found: List<Row>) { if (found.isNotEmpty()) { rows += Row.Header(activity.getString(header)); rows += found } }
             put(R.string.artists, c.libraryGroups(LibraryKind.ARTISTS, filter, 0, 10).items.map { Row.Group(LibraryKind.ARTISTS, it) })
             put(R.string.albums, c.libraryGroups(LibraryKind.ALBUMS, filter, 0, 30).items.map { Row.Group(LibraryKind.ALBUMS, it) })
             put(R.string.tracks, c.libraryTracks(filter, 0, 200).items.map { Row.Song(it, showAlbum = true) })
@@ -359,7 +407,7 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
                 val header = convertView as? android.widget.TextView ?: activity.label(14f, R.color.accent, bold = true).apply {
                     setPadding(activity.dp(MARGIN), activity.dp(16), activity.dp(MARGIN), activity.dp(8))
                 }
-                header.setText(row.title)
+                header.text = row.title
                 return header
             }
             val view = convertView as? RowView ?: RowView(activity, R.drawable.ic_add, artwork = true)
@@ -404,5 +452,7 @@ class LibraryScreen(activity: MainActivity, private val kind: BarItem) : Screen(
 
     private companion object {
         const val PART = 1000
+        /** How many of the newest albums are shown. */
+        const val RECENT = 300
     }
 }

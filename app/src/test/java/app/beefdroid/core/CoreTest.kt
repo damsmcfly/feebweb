@@ -260,22 +260,22 @@ class CoreTest {
         replies[base + "cover.jpg"] = Reply(200, "image/jpeg", byteArrayOf(0))
         replies[base + "x.jpg"] = Reply(200, "image/jpeg", byteArrayOf(7))
         fun decode(b: ByteArray) = b[0].toInt().takeIf { it > 0 }
-        assertEquals(7, client().folderArtwork("/m", "/m/a", ::decode))
+        assertEquals(7, client().folderArtwork("/m", "/m/a", decode = ::decode))
         val report = client().explainFolder("/m", "/m/a") { "size ${it.size}" }
         assertTrue(report, "cover.jpg (10 KB, path of 14 characters)\nsize 1" in report && "folder.jpg (10 KB, path of 15 characters)\nBeefweb can't open" in report)
         // A server error on the first one
         replies[base + "cover.jpg"] = Reply(500, "text/plain", ByteArray(0))
-        assertEquals(7, client().folderArtwork("/m", "/m/a", ::decode))
+        assertEquals(7, client().folderArtwork("/m", "/m/a", decode = ::decode))
         replies[base + "cover.jpg"] = Reply(200, "image/jpeg", byteArrayOf(0))
         replies.remove(base + "x.jpg")
-        try { client().folderArtwork("/m", "/m/a", ::decode); fail() } catch (e: UnreadableException) { }
+        try { client().folderArtwork("/m", "/m/a", decode = ::decode); fail() } catch (e: UnreadableException) { }
         // Only in a subfolder, the one for scans first
         hooks["GET /api/browser/entries"] = {
             val sub = requests.last().endsWith("/m/b/Scans")
             reply("GET /api/browser/entries", """{"pathSeparator":"/","entries":[${if (sub) file("/m/b/Scans/1.jpg") else file("/m/b/CD1", -1, "D") + "," + file("/m/b/Scans", -1, "D")}]}""")
         }
         replies["GET /" + FolderSetup.prefix("/m") + "/b/Scans/1.jpg"] = Reply(200, "image/jpeg", byteArrayOf(5))
-        assertEquals(5, client().folderArtwork("/m", "/m/b", ::decode))
+        assertEquals(5, client().folderArtwork("/m", "/m/b", decode = ::decode))
     }
 
     @Test fun picturesInTags() {
@@ -350,7 +350,7 @@ class CoreTest {
         assertEquals(LibraryTrack(LibraryRef("p", 0), "T", "A", "AA", "B", 1, 2, 3.5), client().libraryTracks(LibraryFilter(query = "t"), 0, 5).items.single())
         replies["GET /api/library/artwork"] = Reply(200, "image/jpeg", byteArrayOf(1))
         assertArrayEquals(byteArrayOf(1), client().libraryArtwork(album.firstTrack))
-        assertTrue(requests.last().endsWith("a & b.flac&subsong=2"))
+        assertTrue(requests.last().endsWith("a & b.flac&subsong=2&size=0"))
         reply("POST /api/library/add", "", 200)
         client().addFromLibrary("p1", LibraryFilter(ref = album.firstTrack), replace = true, play = false)
         val body = org.json.JSONObject(requests.last().substringAfter("add "))
@@ -380,7 +380,8 @@ class CoreTest {
         hasPicture = false
         requests.clear()
         assertNull(client().folderArtwork("/m", "/m/Punk") { it })
-        assertEquals(13, requests.size)
+        // and one request to find out what the server can do
+        assertEquals(13 + 1, requests.size)
     }
 
     @Test fun alphabetIndex() {
@@ -445,6 +446,26 @@ class CoreTest {
         assertEquals(listOf(Tone.PINK, Tone.RED), BarItems.parse("PINK,GONE,RED,PINK", all, default))
         assertEquals(BarItems.MAX, BarItems.parse(BarItems.format(all), all, default).size)
         assertEquals(default, BarItems.parse(BarItems.format(default), all, listOf(Tone.TEAL)))
+    }
+
+    @Test fun extendedServer() {
+        replies["GET /api/library"] = Reply(200, "application/json", """{"library":{"isAvailable":true,"isReady":true,"revision":1,"features":["artworkSize","folderArtwork","recentAlbums"]}}""".toByteArray())
+        replies["GET /api/browser/artwork"] = Reply(200, "image/jpeg", byteArrayOf(7))
+        val c = client()
+        assertArrayEquals(byteArrayOf(7), c.folderArtwork("/m", "/m/Punk & Co", 176) { it })
+        assertTrue(requests.last(), requests.last().contains("artwork?path=") && requests.last().endsWith("&size=176"))
+        assertEquals(1, requests.count { it.contains("api/library") })
+        try { c.folderArtwork("/m", "/m/a", 176) { null }; fail() } catch (e: UnreadableException) { }
+        replies["GET /api/browser/artwork"] = Reply(404, "application/json", "{}".toByteArray())
+        assertNull(c.folderArtwork("/m", "/m/a", 176) { it })
+
+        replies["GET /api/library/albums"] = Reply(200, "application/json", """{"groups":{"offset":0,"totalCount":0,"items":[],"pending":{"done":30,"total":120}}}""".toByteArray())
+        assertEquals(25, c.recentAlbums(5).percent)
+        replies["GET /api/library/albums"] = Reply(200, "application/json", """{"groups":{"offset":0,"totalCount":1,"items":[{"name":"A","artist":"B","date":"2001","added":1700000000,"trackCount":3,"firstTrack":{"path":"x","subsong":0}}]}}""".toByteArray())
+        val recent = c.recentAlbums(5)
+        assertNull(recent.percent)
+        assertEquals(1700000000L, recent.items.single().added)
+        assertTrue(requests.last(), requests.last().contains("sort=added") && requests.last().contains("count=5"))
     }
 
     @Test fun serverNames() {
