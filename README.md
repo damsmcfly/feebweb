@@ -23,7 +23,7 @@ with the official one too.
 **With GitHub:** put this folder in a repository. The "Build APK" workflow runs on every push; download
 `rimokon-apk` from the finished run on the Actions tab, unzip it and open the APK on the phone.
 
-The app was called Beefdroid at first, and its package is still `app.beefdroid`, so that updates install over it.
+The app was called Rimokon at first, and its package is still `app.rimokon`, so that updates install over it.
 
 **With Android Studio:** open this folder and press Run.
 

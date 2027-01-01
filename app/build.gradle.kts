@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "app.beefdroid"
+    namespace = "app.rimokon"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.beefdroid"
+        applicationId = "app.rimokon"
         minSdk = 26
         targetSdk = 35
-        versionCode = 54
-        versionName = "2.19"
+        versionCode = 55
+        versionName = "2.20"
     }
 
     signingConfigs {
