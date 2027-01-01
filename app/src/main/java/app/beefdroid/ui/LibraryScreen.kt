@@ -55,7 +55,19 @@ class LibraryScreen(
     private val count = activity.label(13f, R.color.text_dim)
     private val up = activity.iconButton(R.drawable.ic_back, R.string.back) { if (!back()) leave() }
     private val add = activity.iconButton(R.drawable.ic_add, R.string.add_to_playlist) { showMenu(level.title, level.filter) }
-    private val random = activity.iconButton(R.drawable.ic_dice, R.string.random_album) { activity.playRandomAlbum(level.filter) }
+    private val random = activity.label(13f).apply {
+        val dice = activity.getDrawable(R.drawable.ic_dice)!!.mutate()
+        dice.setTint(activity.color(R.color.text))
+        dice.setBounds(0, 0, activity.dp(18), activity.dp(18))
+        setText(R.string.random)
+        contentDescription = activity.getString(R.string.random_album)
+        background = activity.badge()
+        setPadding(activity.dp(8), 0, activity.dp(10), 0)
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        compoundDrawablePadding = activity.dp(6)
+        setCompoundDrawablesRelative(dice, null, null, null)
+        setOnClickListener { activity.playRandomAlbum(level.filter) }
+    }
     private val search = activity.input(R.string.search_hint)
     private val breadcrumb = Breadcrumb(activity, ::backTo)
     private val content = IndexedList(activity)
@@ -83,7 +95,7 @@ class LibraryScreen(
                 put(count, FILL)
                 put(search, FILL, 52)
             }, 0, WRAP, 1f)
-            put(random, 48, 48)
+            put(random, WRAP, 40)
             put(add, 48, 48)
         }, FILL)
         list.adapter = adapter
