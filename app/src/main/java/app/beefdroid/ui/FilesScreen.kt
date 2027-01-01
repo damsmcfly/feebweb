@@ -16,8 +16,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     /** A folder on the way to the current one, with its scroll position. [entry] is null for the list of roots. */
     private class Level(val entry: FsEntry?) {
         var entries: List<FsEntry>? = null
-        var position = 0
-        var offset = 0
+        var place = Place()
     }
 
     private val title = activity.label(20f, bold = true)
@@ -29,6 +28,9 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     private val adapter = FileAdapter()
     private val levels = arrayListOf(Level(null))
     private val level get() = levels.last()
+
+    /** The one the list shows right now. */
+    private var shown: Level? = null
 
     /** Where browsing starts: in the list of roots or, if there is only one, right inside it. */
     private val first get() = if (levels[0].entries?.size == 1) 1 else 0
@@ -73,6 +75,11 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     }
 
     override fun toTop() {
+        if (levels.size <= first + 1) {
+            // Nothing to leave, so it goes to the top of the list
+            level.place = Place()
+            shown = null
+        }
         while (levels.size > first + 1) levels.removeAt(levels.lastIndex)
     }
 
@@ -96,21 +103,23 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     }
 
     private fun open(entry: FsEntry) {
-        level.position = list.firstVisiblePosition
-        level.offset = list.getChildAt(0)?.top ?: 0
+        level.place = list.place
         levels += Level(entry)
         display()
     }
 
     private fun display() {
         if (first == 1 && levels.size == 1) levels += Level(levels[0].entries!![0])
+        // Coming from another tab
+        if (shown === level && level.entries?.isNotEmpty() == true) level.place = list.place
+        shown = level
         up.visibility = if (levels.size > first + 1) View.VISIBLE else View.GONE
         title.text = level.entry?.name ?: activity.getString(R.string.folders)
         breadcrumb.show(levels.drop(first).map { it.entry?.name ?: activity.getString(R.string.folders) })
         showIndex()
         if (level.entries == null) load(level) else loadCovers()
         adapter.notifyDataSetChanged()
-        list.setSelectionFromTop(level.position, level.offset)
+        list.restore(level.place)
     }
 
     private fun load(target: Level) {

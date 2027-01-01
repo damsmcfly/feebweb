@@ -33,7 +33,10 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     private var shownId: String? = null
 
     /** Tracks load in pages while scrolling. Pages of a changed playlist stay visible until replaced. */
-    private class Tracks(var total: Int) { val pages = HashMap<Int, List<Track>>() }
+    private class Tracks(var total: Int) {
+        val pages = HashMap<Int, List<Track>>()
+        var place = Place()
+    }
 
     private var tracks = Tracks(0)
     private val pages get() = tracks.pages
@@ -150,12 +153,14 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         count.text = if (p == null) "" else activity.resources.getQuantityString(R.plurals.tracks, p.itemCount, p.itemCount)
         if (p?.id != shownId) {
             setMoving(false)
+            // Not while it shows the results of a search, which are other rows
+            if (shownId != null && pages.isNotEmpty() && results == null) tracks.place = list.place
             shownId = p?.id
             // Shows what we already know about this playlist, while loading it again
             tracks = if (p == null) Tracks(0) else known.getOrPut(p.id) { Tracks(p.itemCount) }
             adapter.notifyDataSetChanged()
-            list.setSelection(0)
-            refresh()
+            list.restore(tracks.place)
+            refresh(tracks.place.position)
         } else if (p != null && p.itemCount != tracks.total) {
             refreshSoon()
         }
@@ -168,7 +173,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         Player.main.post(refreshing)
     }
 
-    private fun refresh() {
+    private fun refresh(first: Int = list.firstVisiblePosition) {
         Player.main.removeCallbacks(refreshing)
         generation++
         stale.clear()
@@ -177,7 +182,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         loadingAll = false
         all = null
         error = null
-        if (shownId != null) loadPage((jumpTo ?: list.firstVisiblePosition.takeIf { results == null } ?: 0) / PAGE)
+        if (shownId != null) loadPage((jumpTo ?: first.takeIf { results == null } ?: 0) / PAGE)
         if (searchBar.visibility == View.VISIBLE) loadAll()
         adapter.notifyDataSetChanged()
     }
@@ -257,9 +262,12 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
 
     private fun filter() {
         val words = search.text.toString().split(' ').filter { it.isNotEmpty() }
+        val wasSearching = results != null
+        if (!wasSearching && words.isNotEmpty()) tracks.place = list.place
         results = if (words.isEmpty()) null else all?.filter { it.matches(words) }.orEmpty()
         showEmptyText()
         adapter.notifyDataSetChanged()
+        if (wasSearching && results == null) list.restore(tracks.place)
     }
 
     // --- Actions ---
@@ -347,7 +355,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         val index = jumpTo ?: return
         if (index / PAGE !in pages) return
         jumpTo = null
-        list.post { list.setSelectionFromTop(index, list.height / 3) }
+        list.post { list.restore(Place(index, list.height / 3)) }
     }
 
     private fun showPlaylistMenu() {

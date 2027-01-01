@@ -183,7 +183,7 @@ fun Context.badgePart() = InsetDrawable(ripple(null, 8), 0, dp(6), 0, dp(6))
 /** Pressed effect for a whole row outside of a ListView. */
 fun Context.rowBackground() = RippleDrawable(ColorStateList.valueOf(color(R.color.ripple)), null, ColorDrawable(Color.WHITE))
 
-fun Context.list() = ListView(this).apply {
+fun Context.list() = PlacedList(this).apply {
     divider = null
     dividerHeight = 0
     clipToPadding = false

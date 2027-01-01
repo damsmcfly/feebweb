@@ -47,8 +47,7 @@ class LibraryScreen(
         val rows = ArrayList<Row>()
         var isLoaded = false
         var isLoading = false
-        var position = 0
-        var offset = 0
+        var place = Place()
     }
 
     private val title = activity.label(20f, bold = true)
@@ -76,6 +75,9 @@ class LibraryScreen(
     private val adapter = RowAdapter()
     private val levels = ArrayList<Level>()
     private val level get() = levels.last()
+
+    /** The one the list shows right now. */
+    private var shown: Level? = null
     private var info: LibraryInfo? = null
 
     /** Changes whenever running requests are of no use anymore. */
@@ -170,8 +172,19 @@ class LibraryScreen(
         load()
     }
 
+    private fun open(next: Level) {
+        generation++
+        level.place = list.place
+        levels += next
+        display()
+        load()
+    }
+
     private fun display() {
         val l = level
+        // Coming from another tab
+        if (shown === l && l.rows.isNotEmpty()) l.place = list.place
+        shown = l
         up.visibility = if (levels.size > 1 || start != null) View.VISIBLE else View.GONE
         random.visibility = if (l.kind == LibraryKind.ALBUMS) View.VISIBLE else View.GONE
         title.visibility = if (l.search) View.GONE else View.VISIBLE
@@ -182,7 +195,7 @@ class LibraryScreen(
         breadcrumb.show(levels.map { it.title.ifEmpty { activity.getString(R.string.unknown) } })
         showIndex(l)
         adapter.notifyDataSetChanged()
-        list.setSelectionFromTop(l.position, l.offset)
+        list.restore(l.place)
         showCount()
         val keyboard = activity.getSystemService(InputMethodManager::class.java)
         if (l.search && l.rows.isEmpty()) {
@@ -195,7 +208,8 @@ class LibraryScreen(
 
     private fun showCount() {
         val l = level
-        count.visibility = if (l.search || l.recent || l.rows.isEmpty()) View.GONE else View.VISIBLE
+        // Only for whole lists: an artist or album has so few that everybody can see it
+        count.visibility = if (levels.size > 1 || start != null || l.search || l.recent || l.rows.isEmpty()) View.GONE else View.VISIBLE
         count.text = if (l.isLoaded) l.rows.size.toString() else activity.getString(R.string.loading)
     }
 
@@ -342,7 +356,7 @@ class LibraryScreen(
                 l.isLoaded = true
                 empty.show(activity.getString(R.string.no_results))
                 adapter.notifyDataSetChanged()
-                list.setSelection(0)
+                list.restore(Place())
             }
         }) { if (g == generation) empty.show(it) }
     }
@@ -364,14 +378,9 @@ class LibraryScreen(
             is Row.Header -> {}
             is Row.Song -> showMenu(row)
             is Row.Group -> {
-                level.position = list.firstVisiblePosition
-                level.offset = list.getChildAt(0)?.top ?: 0
-                generation++
                 // Straight to the tracks if there are no albums to choose from
                 val kind = if (row.kind == LibraryKind.ALBUMS || row.group.albumCount == 0) null else LibraryKind.ALBUMS
-                levels += Level(row.group.name, kind, filterOf(row))
-                display()
-                load()
+                open(Level(row.group.name, kind, filterOf(row)))
             }
         }
     }
@@ -380,17 +389,21 @@ class LibraryScreen(
         when (row) {
             is Row.Header -> {}
             is Row.Song -> showMenu(row.track.title, LibraryFilter(ref = row.track.ref))
-            is Row.Group -> showMenu(row.group.name, filterOf(row))
+            is Row.Group -> showMenu(row.group.name, filterOf(row), row.group.artist.takeIf { row.kind == LibraryKind.ALBUMS })
         }
     }
 
-    private fun showMenu(name: String, filter: LibraryFilter) {
+    /** [artist] is who an album is by. */
+    private fun showMenu(name: String, filter: LibraryFilter, artist: String? = null) {
         val playlist = activity.selectedPlaylist ?: return activity.toast(R.string.no_playlist)
         fun add(replace: Boolean, play: Boolean) =
             Player.run({ activity.toast(R.string.added) }) { it.addFromLibrary(playlist.id, filter, replace, play, Settings.returnPoint) }
         // The tracks of an artist can be reached this way too, without going through the albums
         val all = if (filter.album == null && filter.ref == null && level.kind != null)
             arrayOf(R.string.show_tracks to { showTracks(name, filter) }) else emptyArray()
+        // Unless this is the page of the artist already
+        val toArtist = if (!artist.isNullOrEmpty() && level.filter != LibraryFilter(artist = artist))
+            arrayOf(R.string.go_to_artist to { open(Level(artist, LibraryKind.ALBUMS, LibraryFilter(artist = artist))) }) else emptyArray()
         activity.menu(
             name.ifEmpty { activity.getString(R.string.unknown) } + " → " + playlist.title,
             R.string.add_and_play to { add(replace = false, play = true) },
@@ -398,17 +411,13 @@ class LibraryScreen(
             R.string.replace_and_play to {
                 activity.confirm(activity.getString(R.string.replace_question, playlist.title), R.string.replace) { add(replace = true, play = true) }
             },
-            *all
+            *all,
+            *toArtist
         )
     }
 
     private fun showTracks(name: String, filter: LibraryFilter) {
-        level.position = list.firstVisiblePosition
-        level.offset = list.getChildAt(0)?.top ?: 0
-        generation++
-        levels += Level(name, null, filter)
-        display()
-        load()
+        open(Level(name, null, filter))
     }
 
     private inner class RowAdapter : BaseAdapter() {
