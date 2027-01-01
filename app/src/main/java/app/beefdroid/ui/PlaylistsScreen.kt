@@ -30,6 +30,9 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
 
     /** null follows the playlist which is selected in the player */
     private var chosenId: String? = null
+
+    /** Chosen by its name instead, as it may not be there yet. */
+    private var chosenTitle: String? = null
     private var shownId: String? = null
 
     /** Tracks load in pages while scrolling. Pages of a changed playlist stay visible until replaced. */
@@ -56,9 +59,19 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
 
     override val view: View = build()
 
-    /** The playlist this screen shows; the files screen adds to it. */
-    val playlist: Playlist?
-        get() = Player.playlists.let { all -> all.find { it.id == chosenId } ?: all.find { it.isCurrent } ?: all.firstOrNull() }
+    private val playlist: Playlist?
+        get() = Player.playlists.let { all -> chosenTitle?.let { t -> all.find { it.title == t } } ?: all.find { it.id == chosenId } ?: all.find { it.isCurrent } ?: all.firstOrNull() }
+
+    private fun choose(id: String?) {
+        chosenId = id
+        chosenTitle = null
+    }
+
+    /** Shows the playlist called [title] from now on, because something of it was started. */
+    fun follow(title: String) {
+        chosenTitle = title
+        showPlaylist()
+    }
 
     private fun build(): View {
         val c = activity
@@ -124,7 +137,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
     }
 
     override fun reset() {
-        chosenId = null
+        choose(null)
         shownId = null
         Player.main.removeCallbacks(refreshing)
         known.clear()
@@ -339,7 +352,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         if (playlists.isEmpty()) return
         activity.choose(activity.getString(R.string.playlists), playlists.map { it.title }, playlists.indexOf(playlist)) {
             closeSearch()
-            chosenId = playlists[it].id
+            choose(playlists[it].id)
             showPlaylist()
         }
     }
@@ -349,7 +362,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         if (item.index < 0 || Player.playlists.none { it.id == item.playlistId }) return
         closeSearch()
         jumpTo = item.index
-        chosenId = item.playlistId
+        choose(item.playlistId)
         showPlaylist()
         if (item.index / PAGE in pages) jump() else loadPage(item.index / PAGE)
     }
@@ -365,7 +378,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         val p = playlist
         val create = R.string.new_playlist to {
             activity.ask(R.string.new_playlist, "", R.string.playlist_name) { title ->
-                Player.load({ it.addPlaylist(title) }, { chosenId = it.id; showPlaylist() })
+                Player.load({ it.addPlaylist(title) }, { choose(it.id); showPlaylist() })
             }
         }
         if (p == null) return activity.menu(activity.getString(R.string.playlists), create)

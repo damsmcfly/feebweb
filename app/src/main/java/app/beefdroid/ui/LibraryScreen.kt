@@ -383,24 +383,16 @@ class LibraryScreen(
 
     /** [artist] is who an album is by. */
     private fun showMenu(name: String, filter: LibraryFilter, artist: String? = null) {
-        val playlist = activity.selectedPlaylist ?: return activity.toast(R.string.no_playlist)
-        fun add(replace: Boolean, play: Boolean) =
-            Player.run({ activity.toast(R.string.added) }) { it.addFromLibrary(playlist.id, filter, replace, play, Settings.returnPoint) }
         // The tracks of an artist can be reached this way too, without going through the albums
         val all = if (filter.album == null && filter.ref == null && level.kind != null)
             arrayOf(R.string.show_tracks to { showTracks(name, filter) }) else emptyArray()
         // Unless this is the page of the artist already
         val toArtist = if (!artist.isNullOrEmpty() && level.filter != LibraryFilter(artist = artist))
             arrayOf(R.string.go_to_artist to { open(Level(artist, LibraryKind.ALBUMS, LibraryFilter(artist = artist))) }) else emptyArray()
-        activity.menu(
-            name.ifEmpty { activity.getString(R.string.unknown) } + " → " + playlist.title,
-            R.string.add_and_play to { add(replace = false, play = true) },
-            R.string.play_next to { Player.enqueueFromLibrary(filter, next = true) { activity.toastQueued(it, true) } },
-            R.string.add_to_queue to { Player.enqueueFromLibrary(filter, next = false) { activity.toastQueued(it, false) } },
-            R.string.add_to_playlist to { add(replace = false, play = false) },
-            R.string.replace_and_play to {
-                activity.confirm(activity.getString(R.string.replace_question, playlist.title), R.string.replace) { add(replace = true, play = true) }
-            },
+        activity.chooseAction(
+            name,
+            { c, playlist, replace, play -> c.addFromLibrary(playlist, filter, replace, play, Settings.returnPoint) },
+            { next, done -> Player.enqueueFromLibrary(filter, next, done) },
             *all,
             *toArtist
         )

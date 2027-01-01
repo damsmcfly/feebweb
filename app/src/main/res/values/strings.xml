@@ -33,7 +33,8 @@
     <string name="nothing_here">Nothing here</string>
     <string name="search_library">Search titles, artists and albums in the whole library.</string>
     <!-- The name of a playlist -->
-    <string name="queued_playlist">Queued</string>
+    <string name="queued_playlist">Beefdroid queue</string>
+    <string name="app_playlist">Beefdroid</string>
     <string name="plays_next">Plays next</string>
     <string name="play_pause">Play or pause</string>
     <string name="widget_description">Shows what is playing, with buttons for it</string>
@@ -137,13 +138,15 @@
     <string name="back">Back</string>
     <string name="empty_folder">Nothing to play in this folder</string>
     <string name="no_roots">No music folders are shared. Add them in Beefweb’s settings on your computer.</string>
-    <string name="no_playlist">Create a playlist first</string>
     <string name="add_and_play">Add and play</string>
     <string name="add_to_playlist">Add to playlist</string>
-    <string name="replace_and_play">Replace playlist and play</string>
+    <string name="replace_and_play">Replace Beefdroid playlist and play</string>
     <string name="replace">Replace</string>
     <string name="replace_question">Replace everything in “%1$s”?</string>
-    <string name="added">Added</string>
+    <string name="add_to_own">Add to Beefdroid playlist</string>
+    <string name="add_to_other">Add to another playlist…</string>
+    <string name="new_playlist_item">New playlist…</string>
+    <string name="added_to">Added to “%1$s”</string>
     <string name="connect_title">Connect to your player</string>
     <string name="connect_help">Your computer needs foobar2000 or DeaDBeeF with the Beefweb plugin, with remote connections allowed in its settings. Your phone must be on the same network.</string>
     <string name="add_manually">Add manually</string>

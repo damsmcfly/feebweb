@@ -172,20 +172,12 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     }
 
     private fun showMenu(entry: FsEntry) {
-        val playlist = activity.selectedPlaylist ?: return activity.toast(R.string.no_playlist)
-        fun add(replace: Boolean, play: Boolean) =
-            Player.run({ activity.toast(R.string.added) }) { it.addFiles(playlist.id, entry.path, replace, play, Settings.returnPoint) }
         val root = levels.getOrNull(1)?.entry ?: entry
         val check = if (entry.isDirectory && Settings.showArtwork) arrayOf(R.string.check_cover to { checkCover(root, entry) }) else emptyArray()
-        activity.menu(
-            entry.name + " → " + playlist.title,
-            R.string.add_and_play to { add(replace = false, play = true) },
-            R.string.play_next to { Player.enqueueFolder(entry.path, next = true) { activity.toastQueued(it, true) } },
-            R.string.add_to_queue to { Player.enqueueFolder(entry.path, next = false) { activity.toastQueued(it, false) } },
-            R.string.add_to_playlist to { add(replace = false, play = false) },
-            R.string.replace_and_play to {
-                activity.confirm(activity.getString(R.string.replace_question, playlist.title), R.string.replace) { add(replace = true, play = true) }
-            },
+        activity.chooseAction(
+            entry.name,
+            { c, playlist, replace, play -> c.addFiles(playlist, entry.path, replace, play, Settings.returnPoint) },
+            { next, done -> Player.enqueueFolder(entry.path, next, done) },
             *check
         )
     }

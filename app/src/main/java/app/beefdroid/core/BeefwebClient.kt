@@ -255,7 +255,7 @@ class BeefwebClient(val server: Server) {
         add: (BeefwebClient, String, Boolean) -> Unit
     ): Int = synchronized(queueLock) {
         val now = query(player = true, playlists = true, queue = true)
-        val playlist = now.playlists.orEmpty().find { it.title == helper } ?: addPlaylist(helper)
+        val playlist = now.playlists.orEmpty().find { it.title == helper } ?: playlistNamed(helper)
         val isBusy = now.player?.item?.playlistId == playlist.id || now.queue.orEmpty().any { it.playlistId == playlist.id }
         val before = if (isBusy) playlist.itemCount else 0
         add(this, playlist.id, !isBusy)
@@ -390,7 +390,7 @@ class BeefwebClient(val server: Server) {
     /** Like [playRandomAlbum], for a folder with music somewhere inside of [start], or of all roots. */
     fun playRandomFolder(start: FsEntry?, playlist: String, known: ReturnPoint?): FsEntry {
         val album = randomAlbumFolder(start) ?: throw IOException("No music found here")
-        addFiles(playlistNamed(playlist).id, album.path, replace = true, play = true, known = known)
+        addFiles(playlistNamed(playlist).id, album.path, replace = false, play = true, known = known)
         return album
     }
 
@@ -572,15 +572,19 @@ class BeefwebClient(val server: Server) {
         getJson("api/playlists/${path(playlist)}/items/$index:1", listOf("columns" to columns(listOf("%album artist%")))).getJSONObject("playlistItems")
     ).tracks.firstOrNull()?.title.orEmpty()
 
-    private fun playlistNamed(title: String): Playlist =
-        query(player = false, playlists = true, queue = false).playlists.orEmpty().find { it.title == title } ?: addPlaylist(title)
+    private val creating = Any()
 
-    /** Replaces the playlist called [playlist], which is created if necessary, with any album matching [filter], and plays it. */
+    /** The playlist with this title, which is created if there is none. */
+    fun playlistNamed(title: String): Playlist = synchronized(creating) {
+        query(player = false, playlists = true, queue = false).playlists.orEmpty().find { it.title == title } ?: addPlaylist(title)
+    }
+
+    /** Adds any album matching [filter] to the playlist called [playlist], which is created if necessary, and plays it. */
     fun playRandomAlbum(filter: LibraryFilter, playlist: String, known: ReturnPoint?): LibraryGroup {
         val total = libraryGroups(LibraryKind.ALBUMS, filter, 0, 1).totalCount
         val album = (if (total > 0) libraryGroups(LibraryKind.ALBUMS, filter, Random.nextInt(total), 1).items.firstOrNull() else null)
             ?: throw IOException("There are no albums")
-        addFromLibrary(playlistNamed(playlist).id, LibraryFilter(artist = album.artist, album = album.name), replace = true, play = true, known = known)
+        addFromLibrary(playlistNamed(playlist).id, LibraryFilter(artist = album.artist, album = album.name), replace = false, play = true, known = known)
         return album
     }
 

@@ -20,6 +20,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import app.beefdroid.core.ApiException
+import app.beefdroid.core.BeefwebClient
 import app.beefdroid.core.FsEntry
 import app.beefdroid.core.LibraryFilter
 import app.beefdroid.core.Playback
@@ -39,6 +40,10 @@ import app.beefdroid.ui.ServerScreen
 import app.beefdroid.ui.SettingsScreen
 import app.beefdroid.ui.WRAP
 import app.beefdroid.ui.applyLook
+import app.beefdroid.ui.menu
+import app.beefdroid.ui.confirm
+import app.beefdroid.ui.choose
+import app.beefdroid.ui.ask
 import app.beefdroid.ui.badge
 import app.beefdroid.ui.color
 import app.beefdroid.ui.column
@@ -91,7 +96,6 @@ class MainActivity : Activity(), Player.Listener {
     private var shownServer: String? = null
 
     /** The playlist shown on the playlists tab. */
-    val selectedPlaylist: Playlist? get() = playlistsScreen.playlist
 
     private val screen get() = page ?: visit ?: screenOf(selected)
 
@@ -235,7 +239,7 @@ class MainActivity : Activity(), Player.Listener {
     }
 
     fun playRandomAlbum(filter: LibraryFilter = LibraryFilter()) {
-        val playlist = getString(R.string.random_album)
+        val playlist = getString(R.string.app_playlist)
         Player.load({ c ->
             try {
                 c.playRandomAlbum(filter, playlist, Settings.returnPoint)
@@ -243,13 +247,54 @@ class MainActivity : Activity(), Player.Listener {
                 // The official version has no library
                 if (e.status == 404) throw IOException(getString(R.string.library_missing)) else throw e
             }
-        }, { toast(listOf(it.artist, it.name).filter { s -> s.isNotEmpty() }.joinToString(" – ")) })
+        }, {
+            playlistsScreen.follow(playlist)
+            toast(listOf(it.artist, it.name).filter { s -> s.isNotEmpty() }.joinToString(" – "))
+        })
     }
 
     /** The same for an album somewhere inside of [folder], or of all folders. This doesn't need a library. */
     fun playRandomFolder(folder: FsEntry?) {
-        val playlist = getString(R.string.random_album)
-        Player.load({ it.playRandomFolder(folder, playlist, Settings.returnPoint) }, { toast(it.name) })
+        val playlist = getString(R.string.app_playlist)
+        Player.load({ it.playRandomFolder(folder, playlist, Settings.returnPoint) }, {
+            playlistsScreen.follow(playlist)
+            toast(it.name)
+        })
+    }
+
+    /**
+     * What can be done with music which isn't in a playlist. Everything goes to the app's own playlist, unless the user
+     * chooses another one. [add] gets the id of the playlist, and whether to replace what is in it and to play.
+     */
+    fun chooseAction(
+        name: String, add: (BeefwebClient, String, Boolean, Boolean) -> Unit, enqueue: (Boolean, (Int) -> Unit) -> Unit,
+        vararg more: Pair<Int, () -> Unit>
+    ) {
+        val own = getString(R.string.app_playlist)
+        fun addToOwn(replace: Boolean, play: Boolean) = Player.load({ add(it, it.playlistNamed(own).id, replace, play) }, {
+            if (play) playlistsScreen.follow(own)
+            toast(getString(R.string.added_to, own))
+        })
+        menu(
+            name.ifEmpty { getString(R.string.unknown) },
+            R.string.add_and_play to { addToOwn(replace = false, play = true) },
+            R.string.play_next to { enqueue(true) { toastQueued(it, true) } },
+            R.string.add_to_queue to { enqueue(false) { toastQueued(it, false) } },
+            R.string.add_to_own to { addToOwn(replace = false, play = false) },
+            R.string.replace_and_play to { confirm(getString(R.string.replace_question, own), R.string.replace) { addToOwn(replace = true, play = true) } },
+            R.string.add_to_other to { chooseOther { playlist -> Player.load({ add(it, playlist.id, false, false) }, { toast(getString(R.string.added_to, playlist.title)) }) } },
+            *more
+        )
+    }
+
+    private fun chooseOther(chosen: (Playlist) -> Unit) {
+        // Those of the app are not meant for this
+        val playlists = Player.playlists.filter { it.title != getString(R.string.app_playlist) && it.title != getString(R.string.queued_playlist) }
+        choose(getString(R.string.add_to_other), playlists.map { it.title } + getString(R.string.new_playlist_item), -1) { i ->
+            val playlist = playlists.getOrNull(i)
+            if (playlist != null) chosen(playlist)
+            else ask(R.string.new_playlist, "", R.string.playlist_name) { title -> Player.load({ it.addPlaylist(title) }, chosen) }
+        }
     }
 
     fun openServers() {

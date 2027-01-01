@@ -544,7 +544,7 @@ class CoreTest {
         reply("POST /api/playlists/p7/items/add", "", 202)
         val found = (1..60).map { client().playRandomFolder(FsEntry("m", "/m", true), "Random album", null).path }.toSet()
         assertEquals(setOf("/m/Punk/Artist/Album", "/m/Punk/Artist", "/m/Punk/Double"), found)
-        assertTrue(requests.last(), requests.last().contains("\"replace\":true"))
+        assertTrue(requests.last(), requests.last().contains("\"replace\":false"))
         try { client().playRandomFolder(FsEntry("e", "/m/Empty", true), "Random album", null); fail() } catch (e: IOException) { }
     }
 
