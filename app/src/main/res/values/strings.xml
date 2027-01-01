@@ -282,7 +282,7 @@
     <string name="kofi">Donate on Ko-fi</string>
     <string name="kofi_help">ko-fi.com/damsmcfly</string>
     <string name="paypal">Donate with PayPal</string>
-    <string name="paypal_help">In euros, any amount</string>
+    <string name="paypal_help">Any amount, in your currency if PayPal supports it</string>
     <string name="about">About</string>
     <string name="about_help">Version, links and credits</string>
     <string name="about_tagline">A remote control for foobar2000. Rimokon (リモコン) is Japanese for just that.</string>

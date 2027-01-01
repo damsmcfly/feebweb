@@ -20,7 +20,7 @@ with the official one too.
 
 ## Releases
 
-Publish a release on GitHub with a tag like `v2.22`, the same number as `versionName`. The "Release" workflow
+Publish a release on GitHub with a tag like `v2.23`, the same number as `versionName`. The "Release" workflow
 builds the APK and attaches it. The app finds it under Settings > Update.
 
 ## Building the APK

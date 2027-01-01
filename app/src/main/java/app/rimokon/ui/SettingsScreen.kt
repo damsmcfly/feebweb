@@ -19,11 +19,13 @@ import app.rimokon.PlayerWidget
 import app.rimokon.R
 import app.rimokon.Settings
 import app.rimokon.Updates
+import app.rimokon.core.Donation
 import app.rimokon.core.FolderSetup
 import app.rimokon.core.LibraryInfo
 import app.rimokon.core.Outputs
 import app.rimokon.core.Palette
 import app.rimokon.core.Release
+import java.util.Locale
 
 class SettingsScreen(activity: MainActivity) : Screen(activity) {
     private val server = RowView(activity)
@@ -171,8 +173,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
             }
             Section.DONATE -> {
                 text(R.string.donate_text)
-                link(R.string.kofi, R.string.kofi_help, KOFI)
-                link(R.string.paypal, R.string.paypal_help, PAYPAL)
+                link(R.string.kofi, R.string.kofi_help, Donation.KOFI)
+                link(R.string.paypal, R.string.paypal_help, Donation.paypal(Locale.getDefault()))
             }
             Section.ABOUT -> {
                 put(c.label(24f, bold = true).apply { setText(R.string.app_name); gravity = Gravity.CENTER }, FILL).setPadding(0, c.dp(12), 0, 0)
@@ -521,7 +523,5 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     private companion object {
         const val COLUMNS = 5
-        const val KOFI = "https://ko-fi.com/damsmcfly"
-        const val PAYPAL = "https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=daaams%40laposte.net&currency_code=EUR&item_name=Rimokon%20beer%20fund"
     }
 }

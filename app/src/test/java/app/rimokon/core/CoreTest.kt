@@ -735,4 +735,12 @@ class CoreTest {
         assertEquals(page, Release.parse(json("""{"name":"x.apk","browser_download_url":"https://example.com/x.apk"}"""))!!.url)
         assertNull(Release.parse("{}"))
     }
+
+    @Test fun choosesCurrencies() {
+        assertEquals("EUR", Donation.currency(java.util.Locale.FRANCE))
+        assertEquals("USD", Donation.currency(java.util.Locale.US))
+        assertEquals("JPY", Donation.currency(java.util.Locale.JAPAN))
+        assertEquals("EUR", Donation.currency(java.util.Locale("pt", "BR")))
+        assertEquals("EUR", Donation.currency(java.util.Locale.ENGLISH))
+    }
 }
