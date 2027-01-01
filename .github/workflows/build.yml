@@ -1,5 +1,5 @@
 name: Build APK
-# Every push builds the APK. Publishing a release with a tag like v2.25 also attaches it there.
+# Every push builds the APK. Publishing a release with a tag like v1.0 also attaches it there.
 on:
   push:
     branches: ['**']
