@@ -9,6 +9,39 @@ An Android remote for foobar2000.
 Needs Android 8.0 or later, and [Rimokon Server](https://github.com/damsmcfly/rimokon-server/tree/library) on the
 computer: a plugin for foobar2000, based on [Beefweb](https://github.com/hyperblast/beefweb) by Hyperblast.
 
+<p>
+  <img src="docs/screenshots/playing.png" alt="Playing" width="23%">
+  <img src="docs/screenshots/recently-added.png" alt="Recently added" width="23%">
+  <img src="docs/screenshots/bottom-bar.png" alt="Choosing the bottom bar" width="23%">
+  <img src="docs/screenshots/playing-light.png" alt="Playing, in light mode" width="23%">
+</p>
+
+## Features
+
+**Control**
+- Play, pause, skip, seek, volume, shuffle and repeat
+- Works from the lock screen, the notification, a home screen widget and the volume keys
+- Choose foobar2000's output device
+- Sleep timer, which can wait for the end of the track or album
+- Several computers, found automatically on your network
+
+**Your music**
+- Browse by album, artist, genre, composer or folder
+- Recently added albums, and search in the whole library
+- Random album, from everything or only an artist, genre or folder
+- Large libraries: alphabetical index beside long lists
+
+**Playlists and queue**
+- Create, rename, sort and reorder playlists
+- Play next, or add to the queue: tracks, albums or whole folders
+- Goes back to your playlist when the queue is finished
+
+**Your way**
+- Choose what's in the bottom bar
+- Light and dark, with Monokai Pro and Gruvbox themes and any accent color
+- Left-handed mode
+- No ads, no account, no tracking
+
 ## On the computer
 
 1. Install [Rimokon Server](https://github.com/damsmcfly/rimokon-server/tree/library) in foobar2000.

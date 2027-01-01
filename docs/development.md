@@ -15,7 +15,7 @@ public, so they don't install over the official ones.
 
 ## Releases
 
-Publish a release on GitHub with a tag like `v2.26`, the same number as `versionName`. The "Build APK" workflow
+Publish a release on GitHub with a tag like `v2.27`, the same number as `versionName`. The "Build APK" workflow
 builds the APK and attaches it. The app finds it under Settings > Update.
 
 ## Code

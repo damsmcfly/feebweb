@@ -55,6 +55,8 @@ class LibraryScreen(
     private val count = activity.label(13f, R.color.text_dim)
     private val up = activity.iconButton(R.drawable.ic_back, R.string.back) { if (!back()) leave() }
     private val add = activity.iconButton(R.drawable.ic_add, R.string.add_to_playlist) { showMenu(level.title, level.filter) }
+    /** Keeps [random] away from the edge where there is no [add]. */
+    private val addSpace = View(activity)
     private val random = activity.randomBadge { activity.playRandomAlbum(level.filter) }
     private val search = activity.input(R.string.search_hint)
     private val breadcrumb = Breadcrumb(activity, ::backTo)
@@ -88,6 +90,7 @@ class LibraryScreen(
             }, 0, WRAP, 1f)
             put(random, WRAP, 40)
             put(add, 48, 48)
+            put(addSpace, MARGIN, 1)
         }, FILL)
         list.adapter = adapter
         list.setOnItemClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::open) }
@@ -180,6 +183,7 @@ class LibraryScreen(
         search.visibility = if (l.search) View.VISIBLE else View.GONE
         // Adding the whole library by accident would be no fun
         add.visibility = if (levels.size > 1 || start != null) View.VISIBLE else View.GONE
+        addSpace.visibility = if (add.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         title.text = l.title.ifEmpty { activity.getString(R.string.unknown) }
         breadcrumb.show(levels.map { it.title.ifEmpty { activity.getString(R.string.unknown) } })
         showIndex(l)
