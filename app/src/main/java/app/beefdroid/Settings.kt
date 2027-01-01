@@ -176,7 +176,7 @@ object Settings {
 
     /** Covers in playlists. The one of the current track is always shown. */
     var showArtwork: Boolean
-        get() = prefs.getBoolean("artwork", false)
+        get() = prefs.getBoolean("artwork", true)
         set(value) = prefs.edit().putBoolean("artwork", value).apply()
 
     /** Whether the player was last seen serving pictures from the music folders. */
