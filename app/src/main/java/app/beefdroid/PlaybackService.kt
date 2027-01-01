@@ -43,7 +43,7 @@ class PlaybackService : Service(), Player.Listener {
         val channel = NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
         channel.setShowBadge(false)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        session = MediaSession(this, "Beefdroid")
+        session = MediaSession(this, "Rimokon")
         session.setCallback(Callback(), Player.main)
         session.setSessionActivity(openApp())
         session.isActive = true

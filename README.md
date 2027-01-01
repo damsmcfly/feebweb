@@ -1,14 +1,17 @@
-# Beefdroid
+# Rimokon for foobar2000
 
-An Android remote for foobar2000 and DeaDBeeF, using the HTTP API of the
-[Beefweb](https://github.com/hyperblast/beefweb) plugin. Unofficial; not affiliated with Beefweb's author.
+*Rimokon* (リモコン) is Japanese for remote control.
+
+An Android remote for foobar2000, using the HTTP API of the
+[Beefweb](https://github.com/hyperblast/beefweb) plugin. Unofficial; not affiliated with
+the authors of foobar2000 or Beefweb. DeaDBeeF has Beefweb as well, but that is untested.
 
 Android 8.0 or later. Beefweb 0.9 or later is recommended: older versions have no cover art and no queue.
 
 ## On the computer
 
-1. Install Beefweb in foobar2000 or DeaDBeeF.
-2. In its settings, allow remote connections and add your music folders (needed for the Files tab).
+1. Install Beefweb in foobar2000.
+2. In its settings, allow remote connections and add your music folders (needed for Folders).
 3. If the phone can't connect, allow port 8880 through the computer's firewall.
 
 The Albums, Artists, Genres, Composers, Recently added and Search views, and covers in Folders without any setup, need a version of Beefweb with media
@@ -18,7 +21,9 @@ with the official one too.
 ## Building the APK
 
 **With GitHub:** put this folder in a repository. The "Build APK" workflow runs on every push; download
-`beefdroid-apk` from the finished run on the Actions tab, unzip it and open the APK on the phone.
+`rimokon-apk` from the finished run on the Actions tab, unzip it and open the APK on the phone.
+
+The app was called Beefdroid at first, and its package is still `app.beefdroid`, so that updates install over it.
 
 **With Android Studio:** open this folder and press Run.
 

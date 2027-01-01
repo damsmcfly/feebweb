@@ -75,7 +75,7 @@ object SleepTimer : Player.Listener {
 
     private fun stayAwake(context: Context, time: Long) {
         lock = context.applicationContext.getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "beefdroid:sleep").apply { setReferenceCounted(false); acquire(time) }
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rimokon:sleep").apply { setReferenceCounted(false); acquire(time) }
     }
 
     private fun setOption(on: Boolean) {
