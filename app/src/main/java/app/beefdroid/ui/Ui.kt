@@ -31,8 +31,10 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import app.beefdroid.Player
 import app.beefdroid.R
 import app.beefdroid.core.Colors
+import app.beefdroid.core.Playback
 
 const val FILL = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -214,11 +216,13 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
     val title = context.label(16f)
     val subtitle = context.label(13f, R.color.text_dim)
     val side = context.label(13f, R.color.text_dim)
+    /** For the current track: on top of its artwork, or beside its title if there is none. */
+    private val coverBars by lazy { BarsDrawable(context.dp(20), Color.WHITE, 3, wave = false) }
+    private val titleBars by lazy { BarsDrawable(context.dp(14), context.color(R.color.accent), 3, wave = false) }
     private val playing by lazy {
-        val play = context.getDrawable(R.drawable.ic_play)!!.mutate().apply { setTint(Color.WHITE) }
-        LayerDrawable(arrayOf(ColorDrawable(0x99000000.toInt()), play)).apply {
+        LayerDrawable(arrayOf(ColorDrawable(0x99000000.toInt()), coverBars)).apply {
             setLayerGravity(1, Gravity.CENTER)
-            setLayerSize(1, context.dp(24), context.dp(24))
+            setLayerSize(1, context.dp(20), context.dp(20))
         }
     }
     /** Comes before [button]. */
@@ -268,7 +272,14 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
         icon.visibility = if (iconImage == 0) View.GONE else View.VISIBLE
         if (iconImage != 0) icon.setImageResource(iconImage)
         icon.tint(if (active && !artwork) R.color.accent else R.color.text_dim)
-        if (artwork) icon.foreground = if (active) playing else null
+        val onCover = active && iconImage != 0
+        val onTitle = active && iconImage == 0
+        val isPlaying = active && Player.state?.playback == Playback.PLAYING
+        if (onCover) coverBars.isRunning = isPlaying
+        if (onTitle) titleBars.isRunning = isPlaying
+        if (artwork) icon.foreground = if (onCover) playing else null
+        title.compoundDrawablePadding = context.dp(8)
+        title.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, if (onTitle) titleBars else null, null)
     }
 }
 
@@ -276,18 +287,32 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
 class EmptyView(context: Context) : LinearLayout(context) {
     private val text = context.label(15f, R.color.text_dim, lines = 8).apply { gravity = Gravity.CENTER }
     private val slot = FrameLayout(context)
+    private val bars = ImageView(context).apply {
+        setImageDrawable(BarsDrawable(context.dp(32), context.color(R.color.accent), 5, wave = true))
+        visibility = View.GONE
+    }
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
         setPadding(context.dp(32), context.dp(32), context.dp(32), context.dp(32))
+        put(bars, 32, 32)
         put(text)
         slot.setPadding(0, context.dp(20), 0, 0)
         put(slot)
     }
 
-    fun show(message: String, button: View? = null) {
+    /** [isBusy] is for anything that takes care of itself if the user waits. */
+    fun show(message: String, button: View? = null, isBusy: Boolean = message == context.getString(R.string.loading)) {
         text.text = message
+        text.setPadding(0, if (isBusy) context.dp(16) else 0, 0, 0)
+        if (isBusy != (bars.visibility == View.VISIBLE)) {
+            bars.animate().cancel()
+            bars.visibility = if (isBusy) View.VISIBLE else View.GONE
+            // Most things are there sooner, and then it would only flicker
+            bars.alpha = 0f
+            if (isBusy) bars.animate().alpha(1f).setStartDelay(200).setDuration(200).start()
+        }
         slot.removeAllViews()
         if (button != null) slot.addView(button)
     }

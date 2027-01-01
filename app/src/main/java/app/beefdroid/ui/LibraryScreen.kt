@@ -219,7 +219,7 @@ class LibraryScreen(
                 found == null -> empty.show(activity.getString(R.string.library_missing))
                 !found.isAvailable -> empty.show(activity.getString(R.string.library_disabled))
                 !found.isReady -> {
-                    empty.show(activity.getString(R.string.library_starting))
+                    empty.show(activity.getString(R.string.library_starting), isBusy = true)
                     Player.main.postDelayed({ if (list.isShown && info?.isReady == false) check() }, 2000)
                 }
                 else -> {
@@ -251,7 +251,7 @@ class LibraryScreen(
         Player.load({ it.recentAlbums(RECENT) }, { found ->
             if (g == generation) {
                 if (found.percent != null) {
-                    empty.show(activity.getString(R.string.reading_dates, found.percent))
+                    empty.show(activity.getString(R.string.reading_dates, found.percent), isBusy = true)
                     Player.main.postDelayed({ if (g == generation && list.isShown) loadRecent(l) }, 1500)
                 } else {
                     l.rows.clear()
