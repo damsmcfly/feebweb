@@ -222,7 +222,7 @@
     <string name="keep_ahead_help">If you tap a track further down the queue, the tracks before it stay in the queue. Otherwise, they are removed.</string>
     <string name="album_artwork">Album artwork</string>
     <string name="show_artwork">Show album artwork</string>
-    <string name="show_artwork_help">Show covers in playlists and folders. Small copies are saved on this phone over Wi‑Fi, and deleted when an album is no longer in any playlist. They take a moment to load the first time. After that, they are saved on this phone.</string>
+    <string name="show_artwork_help">Show covers in lists. They take a moment to load the first time, and are then saved on this phone.</string>
     <string name="folder_covers">Covers in Folders</string>
     <string name="folder_covers_on">Set up. The covers of a folder load when you open it, from its pictures or the tags of its songs.</string>
     <string name="folder_covers_built_in">The covers of a folder load when you open it, from its pictures or the tags of its songs.</string>
