@@ -168,7 +168,10 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         val folders = level.entries.orEmpty().filter { it.isDirectory }
         val root = levels.getOrNull(1)?.entry
         // Inside an album, those of the list we came from may go on
-        if (Settings.showArtwork && root != null && folders.isNotEmpty()) list.post { Thumbnails.loadFolders(root, folders) }
+        if (Settings.showArtwork && root != null && folders.isNotEmpty()) {
+            activity.explainCovers()
+            list.post { Thumbnails.loadFolders(root, folders) }
+        }
     }
 
     private fun showMenu(entry: FsEntry) {

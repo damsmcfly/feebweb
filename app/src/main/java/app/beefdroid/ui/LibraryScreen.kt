@@ -296,6 +296,7 @@ class LibraryScreen(
                 if (done) {
                     l.isLoaded = true
                     l.isLoading = false
+                    if (l.rows.isNotEmpty() && (l.kind == LibraryKind.ALBUMS || l.kind == LibraryKind.ARTISTS)) activity.explainCovers()
                     showIndex(l)
                     empty.show(activity.getString(R.string.nothing_here))
                 } else {

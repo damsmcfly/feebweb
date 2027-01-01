@@ -77,6 +77,9 @@ object Thumbnails {
     private val toRead = ArrayList<Request>()
     private var isReading = false
 
+    /** Shows which covers are still on their way. Without a request there won't be one. */
+    private val pulse = Pulse<ImageView> { view -> requests[view.tag]?.let { view in it.views } == true }
+
     /** and then wait for a download. */
     private val waiting = ArrayList<Request>()
     private val running = HashSet<Request>()
@@ -278,6 +281,7 @@ object Thumbnails {
         if (cached != null) return display(view, cached)
         if (key in missing || !load) return
         trackRequest(key, playlist, track).views += view
+        pulse.start(view)
         next()
     }
 
@@ -290,6 +294,7 @@ object Thumbnails {
         if (cached != null) return display(view, cached)
         if (key in missing || key in unserved) return
         folderRequest(key, root, folder).views += view
+        pulse.start(view)
         next()
     }
 
@@ -343,6 +348,7 @@ object Thumbnails {
         if (key in missing) return
         val file = File(libraryFolderOf(Player.server?.url), nameOf(key))
         request(key, file, Source.LIBRARY) { c -> c.libraryArtwork(ref, size)?.let { Player.decode(it, size) } }.views += view
+        pulse.start(view)
         next()
     }
 
@@ -356,6 +362,7 @@ object Thumbnails {
 
     /** Call this when [view] gets used for something else. */
     fun cancel(view: ImageView) {
+        pulse.stop(view)
         view.tag = null
         view.scaleType = ImageView.ScaleType.CENTER
         requests.values.forEach { it.views -= view }
@@ -390,6 +397,7 @@ object Thumbnails {
     }
 
     private fun display(view: ImageView, bitmap: Bitmap) {
+        pulse.stop(view)
         view.imageTintList = null
         view.scaleType = ImageView.ScaleType.CENTER_CROP
         view.setImageBitmap(bitmap)

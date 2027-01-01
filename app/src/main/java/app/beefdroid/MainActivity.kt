@@ -55,6 +55,8 @@ import app.beefdroid.ui.label
 import app.beefdroid.ui.marquee
 import app.beefdroid.ui.put
 import app.beefdroid.ui.row
+import app.beefdroid.ui.rounded
+import app.beefdroid.ui.rowBackground
 import app.beefdroid.ui.show
 import app.beefdroid.ui.tabBackground
 import app.beefdroid.ui.tint
@@ -79,6 +81,8 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var sleepButton: ImageView
     private lateinit var sleepText: TextView
     private lateinit var miniPlayer: LinearLayout
+    private lateinit var hint: View
+    private var hasHint = false
     private lateinit var miniCover: CoverView
     private lateinit var miniTitle: TextView
     private lateinit var miniArtist: TextView
@@ -395,7 +399,19 @@ class MainActivity : Activity(), Player.Listener {
         PlaybackService.startIfUseful(this)
     }
 
+    /** Called when the first list with covers is opened. Stays until the user has confirmed it. */
+    fun explainCovers() {
+        if (Settings.coversExplained || !Settings.showArtwork || hasHint) return
+        hasHint = true
+        showHint()
+    }
+
+    private fun showHint() {
+        hint.visibility = if (hasHint && page == null) View.VISIBLE else View.GONE
+    }
+
     private fun showMiniPlayer() {
+        showHint()
         val state = Player.state
         val item = state?.item
         miniPlayer.visibility = if (item != null && (selected != BarItem.PLAYING || visit != null) && page == null) View.VISIBLE else View.GONE
@@ -551,6 +567,28 @@ class MainActivity : Activity(), Player.Listener {
         miniTitle = label(15f).marquee()
         miniArtist = label(13f, R.color.text_dim).marquee()
         miniButton = iconButton(R.drawable.ic_play, R.string.play) { Player.run { it.playPause() } }
+        hint = row {
+            setPadding(c.dp(MARGIN), c.dp(8), c.dp(4), c.dp(8))
+            put(label(14f, lines = 5).apply { setText(R.string.covers_hint) }, 0, WRAP, 1f)
+            put(label(14f, R.color.accent, bold = true).apply {
+                setText(R.string.ok)
+                gravity = Gravity.CENTER
+                background = rowBackground()
+                setOnClickListener {
+                    Settings.coversExplained = true
+                    hasHint = false
+                    showHint()
+                }
+            }, 64, 48)
+        }
+        // A frame of its own, as the small player below it has the same color
+        val hintFrame = FrameLayout(c).apply {
+            setPadding(c.dp(MARGIN), c.dp(4), c.dp(MARGIN), c.dp(8))
+            hint.background = rounded(R.color.surface, 8)
+            addView(hint)
+        }
+        hint = hintFrame
+        showHint()
         miniPlayer = row {
             setBackgroundColor(color(R.color.surface))
             setPadding(c.dp(MARGIN), c.dp(6), 0, c.dp(6))
@@ -572,6 +610,7 @@ class MainActivity : Activity(), Player.Listener {
         val main = column {
             put(topBar, FILL)
             put(content, FILL, 0, 1f)
+            put(hint, FILL)
             put(miniPlayer, FILL)
         }
         return (if (side) row() else column()).apply {

@@ -155,6 +155,11 @@ object Settings {
         get() = prefs.getBoolean("index_all_scripts", false)
         set(value) = prefs.edit().putBoolean("index_all_scripts", value).apply()
 
+    /** Whether the user knows why covers take their time. */
+    var coversExplained: Boolean
+        get() = prefs.getBoolean("covers_explained", false)
+        set(value) = prefs.edit().putBoolean("covers_explained", value).apply()
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", false)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()
