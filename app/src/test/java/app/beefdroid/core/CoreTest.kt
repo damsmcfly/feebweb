@@ -596,6 +596,15 @@ class CoreTest {
         assertEquals(new(0), queue.toList())
     }
 
+    @Test fun playModes() {
+        fun mode(id: String, value: Int) = PlayMode.of(listOf(PlayerOption(id, "", emptyList(), value), PlayerOption("stopAfterCurrentTrack", "", null, 1)))
+        assertEquals(
+            listOf(PlayMode.IN_ORDER, PlayMode.REPEAT_ALL, PlayMode.REPEAT_TRACK, PlayMode.SHUFFLE, PlayMode.SHUFFLE, PlayMode.SHUFFLE, PlayMode.SHUFFLE),
+            (0..6).map { mode("playbackOrder", it) }
+        )
+        assertEquals(PlayMode.IN_ORDER, PlayMode.of(emptyList()))
+    }
+
     @Test fun serverNames() {
         val s = Server("http://192.168.1.5:8880/", "u", "p", "Salon")
         assertEquals(s, Server.fromJson(s.toJson()))

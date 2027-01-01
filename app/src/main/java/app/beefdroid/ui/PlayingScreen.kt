@@ -17,6 +17,7 @@ import app.beefdroid.Player
 import app.beefdroid.R
 import app.beefdroid.Settings
 import app.beefdroid.core.Playback
+import app.beefdroid.core.PlayMode
 import app.beefdroid.core.PlayerOption
 import app.beefdroid.core.formatTime
 import kotlin.math.ceil
@@ -39,7 +40,7 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
     private val volume = activity.slider(R.string.volume, 100)
     private val volumeText = activity.label(12f, R.color.text_dim)
     private val steps = activity.row()
-    private val order = activity.iconButton(R.drawable.ic_repeat, R.string.playback_order) { showOptions() }
+    private val order = activity.iconButton(R.drawable.ic_order, R.string.playback_order) { showOptions() }
     private var seeking = false
     private var changingVolume = false
     private val tick = object : Runnable {
@@ -178,6 +179,16 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         val playing = state?.playback == Playback.PLAYING
         playPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         playPause.contentDescription = activity.getString(if (playing) R.string.pause else R.string.play)
+        val mode = PlayMode.of(state?.options.orEmpty())
+        order.setImageResource(when (mode) {
+            PlayMode.IN_ORDER -> R.drawable.ic_order
+            PlayMode.REPEAT_ALL -> R.drawable.ic_repeat
+            PlayMode.REPEAT_TRACK -> R.drawable.ic_repeat_one
+            PlayMode.SHUFFLE -> R.drawable.ic_shuffle
+        })
+        order.tint(if (mode == PlayMode.IN_ORDER) R.color.text else R.color.accent)
+        val current = state?.options?.find { it.enumNames != null }?.valueName.orEmpty()
+        order.contentDescription = listOf(activity.getString(R.string.playback_order), current).filter { it.isNotEmpty() }.joinToString(": ")
         val v = state?.volume
         val muted = v?.isMuted == true
         mute.tint(if (muted) R.color.accent else R.color.text)

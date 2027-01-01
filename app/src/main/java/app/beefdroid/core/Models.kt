@@ -76,9 +76,28 @@ data class PlayerOption(val id: String, val name: String, val enumNames: List<St
         else -> false
     }
 
-    val repeatsTrack get() = (id == "playbackOrder" || id == Parse.LEGACY_MODE) && value == 2
+    val repeatsTrack get() = when (id) {
+        "playbackOrder", Parse.LEGACY_MODE -> value == 2
+        // DeaDBeeF
+        "playbackMode", "repeat" -> value == 1
+        else -> false
+    }
 
     val valueName get() = if (enumNames == null) (if (value != 0) "On" else "Off") else enumNames.getOrElse(value) { "" }
+}
+
+/** What the options come down to, for showing it as one icon. */
+enum class PlayMode {
+    IN_ORDER, REPEAT_ALL, REPEAT_TRACK, SHUFFLE;
+
+    companion object {
+        fun of(options: List<PlayerOption>) = when {
+            options.any { it.repeatsTrack } -> REPEAT_TRACK
+            options.any { !it.isInOrder } -> SHUFFLE
+            options.any { it.repeatsPlaylist } -> REPEAT_ALL
+            else -> IN_ORDER
+        }
+    }
 }
 
 /** What the info panel shows. Anything unknown is empty. */
