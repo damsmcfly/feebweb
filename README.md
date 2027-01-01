@@ -57,6 +57,24 @@ Recently added and Search views, and covers in Folders need some setup. DeaDBeeF
 1. Download the APK from the [releases](https://github.com/damsmcfly/rimokon-for-foobar2000/releases) and open it.
 2. Open Rimokon and tap *Find on my network*. Phone and computer must be on the same network.
 
+## Staying up to date
+
+Rimokon checks for a new release once a day when you open it, and tells you when one is out. You can turn this off or
+check yourself in Settings > Update.
+
+To get updates installed for you, use [Obtainium](https://github.com/ImranR98/Obtainium):
+
+1. Install Obtainium.
+2. Tap **Add App** and paste `https://github.com/damsmcfly/rimokon-for-foobar2000`.
+3. Tap **Add**.
+
+Obtainium will then install each new release as it comes out.
+
+If you already installed Rimokon from the Releases page, Obtainium updates it in place, and your settings are kept.
+
+Rimokon Server doesn't update itself. New versions are on its
+[releases page](https://github.com/damsmcfly/rimokon-server/releases).
+
 ## Security
 
 Rimokon Server uses plain HTTP, so its password can be read by others on the same network. Don't expose port 8890
