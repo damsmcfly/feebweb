@@ -212,9 +212,9 @@ class MainActivity : Activity(), Player.Listener {
     fun isShowing(s: Screen) = started && screen === s
 
     fun toastQueued(count: Int, next: Boolean) {
-        val tracks = resources.getQuantityString(R.plurals.tracks, count, count)
-        toast(getString(if (next) R.string.plays_next else R.string.added_to_queue) + " · " + tracks)
+        toast(getString(if (next) R.string.plays_next else R.string.added_to_queue) + " · " + countOf(count))
     }
+    private fun countOf(tracks: Int) = resources.getQuantityString(R.plurals.tracks, tracks, tracks)
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
@@ -271,25 +271,39 @@ class MainActivity : Activity(), Player.Listener {
 
     /**
      * What can be done with music which isn't in a playlist. Everything goes to the app's own playlist, unless the user
-     * chooses another one. [add] gets the id of the playlist, and whether to replace what is in it and to play.
+     * chooses another one. [add] gets the id of the playlist, and whether to replace what is in it, to play, and to wait for the player.
      */
     fun chooseAction(
-        name: String, add: (BeefwebClient, String, Boolean, Boolean) -> Unit, enqueue: (Boolean, (Int) -> Unit) -> Unit,
+        name: String, add: (BeefwebClient, String, Boolean, Boolean, Boolean) -> Unit, enqueue: (Boolean, (Int) -> Unit) -> Unit,
         vararg more: Pair<Int, () -> Unit>
     ) {
         val own = getString(R.string.app_playlist)
-        fun addToOwn(replace: Boolean, play: Boolean) = Player.load({ add(it, it.playlistNamed(own).id, replace, play) }, {
+        fun addToOwn(replace: Boolean, play: Boolean) = Player.load({ add(it, it.playlistNamed(own).id, replace, play, false) }, {
             if (play) playlistsScreen.follow(own)
             toast(getString(R.string.added_to, own))
         })
+        val append = { c: BeefwebClient, id: String -> add(c, id, false, false, true) }
+        fun playNext() = Player.insertNext(append) { inserted ->
+            if (inserted == null) enqueue(true) { toastQueued(it, true) }
+            else toast(getString(R.string.plays_next_in, inserted.playlist) + " · " + countOf(inserted.count))
+        }
+        fun addTo(playlist: Playlist) = Player.load({ it.addCounted(playlist.id, append) }, {
+            toast(getString(R.string.added_to, playlist.title) + " · " + countOf(it))
+        })
+        val current = Player.currentPlaylist
+        val toCurrent: Array<Pair<Int, () -> Unit>> = if (current == null) emptyArray() else arrayOf(R.string.add_to_current to { addTo(current) })
+        // Without the one which would do the same
+        val toOwn: Array<Pair<Int, () -> Unit>> =
+            if (current?.title == own) emptyArray() else arrayOf(R.string.add_to_own to { addToOwn(replace = false, play = false) })
         menu(
             name.ifEmpty { getString(R.string.unknown) },
             R.string.add_and_play to { addToOwn(replace = false, play = true) },
-            R.string.play_next to { enqueue(true) { toastQueued(it, true) } },
+            R.string.play_next to { playNext() },
+            *toCurrent,
             R.string.add_to_queue to { enqueue(false) { toastQueued(it, false) } },
-            R.string.add_to_own to { addToOwn(replace = false, play = false) },
+            *toOwn,
             R.string.replace_and_play to { confirm(getString(R.string.replace_question, own), R.string.replace) { addToOwn(replace = true, play = true) } },
-            R.string.add_to_other to { chooseOther { playlist -> Player.load({ add(it, playlist.id, false, false) }, { toast(getString(R.string.added_to, playlist.title)) }) } },
+            R.string.add_to_other to { chooseOther { playlist -> Player.load({ add(it, playlist.id, false, false, false) }, { toast(getString(R.string.added_to, playlist.title)) }) } },
             *more
         )
     }

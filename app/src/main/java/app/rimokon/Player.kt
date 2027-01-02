@@ -349,6 +349,17 @@ object Player {
         }
     }
 
+    /** The playlist which is playing, or goes on after the queue, or else is open in the player. */
+    val currentPlaylist: Playlist?
+        get() {
+            fun own(id: String?) = playlists.find { it.id == id && it.title != strings.getString(R.string.queued_playlist) }
+            return own(state?.item?.playlistId) ?: own(Settings.returnPoint?.playlistId) ?: own(playlists.find { it.isCurrent }?.id)
+        }
+
+    /** See [BeefwebClient.insertNext]. [done] gets null if it has to be the queue. */
+    fun insertNext(add: (BeefwebClient, String) -> Unit, done: (BeefwebClient.Inserted?) -> Unit) =
+        load({ it.insertNext(strings.getString(R.string.queued_playlist), add) }, done)
+
     /** The same for a folder or file which doesn't have to be in a playlist. [done] gets the number of tracks. */
     fun enqueueFolder(path: String, next: Boolean, done: (Int) -> Unit) = load({
         it.enqueueFolder(path, strings.getString(R.string.queued_playlist), next, Settings.returnAfterQueue, Settings.returnPoint) { p -> Settings.returnPoint = p }

@@ -600,6 +600,58 @@ class CoreTest {
         assertEquals(new(0), queue.toList())
     }
 
+    @Test fun playsNextInPlaylist() {
+        // The tracks of the playlist; those which are added count from 100
+        var list = (0..9).toList()
+        var playing = "p1" to 4
+        var order = 0
+        var queue = ""
+        var title = "Main"
+        var isLocked = false
+        hooks["GET /api/query"] = {
+            reply("GET /api/query", """{"player":{"playbackState":"playing","activeItem":{"playlistId":"${playing.first}","index":${playing.second},"columns":["T"]},
+                "options":[{"id":"playbackOrder","name":"","type":"enum","value":$order,"enumNames":[]}]},
+                "playlists":[{"id":"p1","title":"$title","itemCount":${list.size}}],"playQueue":[$queue]}""")
+        }
+        fun body() = org.json.JSONObject(requests.last().substring(requests.last().indexOf('{')))
+        hooks["POST /api/playlists/p1/items/add"] = {
+            assertEquals(false, body().getBoolean("async"))
+            if (!isLocked) list = list + listOf(100, 101, 102)
+        }
+        hooks["POST /api/playlists/p1/items/move"] = {
+            val items = body().getJSONArray("items").let { a -> List(a.length()) { a.getInt(it) } }
+            val target = body().getInt("targetIndex")
+            val moved = items.map { list[it] }
+            list = list.filterIndexed { i, _ -> i !in items }.toMutableList().apply { addAll(target - items.count { it < target }, moved) }
+        }
+        for (path in listOf("add", "move")) reply("POST /api/playlists/p1/items/$path", "", 204)
+        fun insert(): BeefwebClient.Inserted? {
+            list = (0..9).toList()
+            return client().insertNext("Queued") { c, id -> c.addFiles(id, "/m/a", replace = false, play = false, wait = true) }
+        }
+
+        val done = insert()!!
+        assertEquals(3, done.count); assertEquals("Main", done.playlist)
+        assertEquals((0..4) + listOf(100, 101, 102) + (5..9), list)
+        // At the end there is nothing to move
+        playing = "p1" to 9
+        assertEquals(3, insert()!!.count); assertEquals((0..9) + listOf(100, 101, 102), list)
+        playing = "p1" to 4
+        // An autoplaylist
+        isLocked = true; assertNull(insert()); isLocked = false
+        // These don't even try: shuffle, tracks in the queue, the playlist behind the queue, and one which is gone
+        order = 4; assertNull(insert()); assertEquals(10, list.size); order = 0
+        queue = """{"playlistId":"p1","itemIndex":7,"columns":[]}"""; assertNull(insert()); assertEquals(10, list.size); queue = ""
+        title = "Queued"; assertNull(insert()); assertEquals(10, list.size); title = "Main"
+        playing = "p2" to 1; assertNull(insert()); assertEquals(10, list.size)
+
+        fun append() = client().addCounted("p1") { c, id -> c.addFiles(id, "/m/a", replace = false, play = false, wait = true) }
+        list = (0..9).toList()
+        assertEquals(3, append()); assertEquals((0..9) + listOf(100, 101, 102), list)
+        isLocked = true
+        try { append(); fail() } catch (e: IOException) { }
+    }
+
     @Test fun playModes() {
         fun mode(id: String, value: Int) = PlayMode.of(listOf(PlayerOption(id, "", emptyList(), value), PlayerOption("stopAfterCurrentTrack", "", null, 1)))
         assertEquals(

@@ -269,6 +269,44 @@ class BeefwebClient(val server: Server) {
         count
     }
 
+    /** What [insertNext] has added, and the title of the playlist it is in. */
+    class Inserted(val count: Int, val playlist: String)
+
+    /**
+     * Puts music into the playlist which is playing, right after the current track. [add] appends it to the playlist with the given
+     * id, and waits for that. Returns null without an effect if only the queue can make it play next: with shuffle, if there
+     * are tracks in the queue, which come first, in the playlist called [helper], and if the playlist can't be changed.
+     */
+    fun insertNext(helper: String, add: (BeefwebClient, String) -> Unit): Inserted? = synchronized(queueLock) {
+        val now = query(player = true, playlists = true, queue = true)
+        val item = now.player?.item?.takeIf { it.index >= 0 } ?: return@synchronized null
+        if (now.queue.orEmpty().isNotEmpty() || !now.player?.options.orEmpty().all { it.isInOrder }) return@synchronized null
+        val playlist = now.playlists.orEmpty().find { it.id == item.playlistId && it.title != helper } ?: return@synchronized null
+        add(this, playlist.id)
+        val after = query(player = true, playlists = true, queue = false)
+        val before = playlist.itemCount
+        // The player doesn't say so if a playlist is locked, such as an autoplaylist
+        val count = (after.playlists.orEmpty().find { it.id == playlist.id }?.itemCount ?: 0) - before
+        if (count <= 0) return@synchronized null
+        // It may be at another track by now
+        val target = after.player?.item?.takeIf { it.playlistId == playlist.id && it.index >= 0 }?.let { it.index + 1 } ?: before
+        if (target < before) post(
+            "api/playlists/${path(playlist.id)}/items/move",
+            JSONObject().put("items", JSONArray((before until before + count).toList())).put("targetIndex", target)
+        )
+        Inserted(count, playlist.title)
+    }
+
+    /** Appends music to a playlist with [add], which has to wait for it. Returns the number of tracks. */
+    fun addCounted(playlist: String, add: (BeefwebClient, String) -> Unit): Int {
+        fun count() = query(player = false, playlists = true, queue = false).playlists.orEmpty().find { it.id == playlist }?.itemCount ?: 0
+        val before = count()
+        add(this, playlist)
+        val added = count() - before
+        if (added <= 0) throw IOException("Nothing was added. Maybe this playlist can’t be changed, or there is no music in here.")
+        return added
+    }
+
     fun enqueueFolder(path: String, helper: String, next: Boolean, goBack: Boolean, known: ReturnPoint?, decided: (ReturnPoint?) -> Unit) =
         enqueueNew(helper, next, goBack, known, decided) { c, id, replace -> c.addFiles(id, path, replace, play = false, wait = true) }
 

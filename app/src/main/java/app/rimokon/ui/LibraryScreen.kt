@@ -403,7 +403,7 @@ class LibraryScreen(
             arrayOf(R.string.go_to_artist to { open(Level(artist, LibraryKind.ALBUMS, LibraryFilter(artist = artist))) }) else emptyArray()
         activity.chooseAction(
             name,
-            { c, playlist, replace, play -> c.addFromLibrary(playlist, filter, replace, play, Settings.returnPoint) },
+            { c, playlist, replace, play, _ -> c.addFromLibrary(playlist, filter, replace, play, Settings.returnPoint) },
             { next, done -> Player.enqueueFromLibrary(filter, next, done) },
             *all,
             *toArtist

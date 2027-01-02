@@ -176,7 +176,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     private fun showMenu(entry: FsEntry) {
         activity.chooseAction(
             entry.name,
-            { c, playlist, replace, play -> c.addFiles(playlist, entry.path, replace, play, Settings.returnPoint) },
+            { c, playlist, replace, play, wait -> c.addFiles(playlist, entry.path, replace, play, Settings.returnPoint, wait) },
             { next, done -> Player.enqueueFolder(entry.path, next, done) }
         )
     }

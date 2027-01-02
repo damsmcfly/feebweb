@@ -48,6 +48,7 @@
     <string name="queued_playlist">Rimokon queue</string>
     <string name="app_playlist">Rimokon</string>
     <string name="plays_next">Plays next</string>
+    <string name="plays_next_in">Plays next in “%1$s”</string>
     <string name="play_pause">Play or pause</string>
     <string name="widget_description">Shows what is playing, with buttons for it</string>
     <string name="widget_connect">Tap to connect</string>
@@ -155,6 +156,7 @@
     <string name="replace_and_play">Replace Rimokon playlist and play</string>
     <string name="replace">Replace</string>
     <string name="replace_question">Replace everything in “%1$s”?</string>
+    <string name="add_to_current">Add to current playlist</string>
     <string name="add_to_own">Add to Rimokon playlist</string>
     <string name="add_to_other">Add to another playlist…</string>
     <string name="new_playlist_item">New playlist…</string>
