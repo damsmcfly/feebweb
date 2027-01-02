@@ -157,7 +157,8 @@ class BeefwebClient(val server: Server) {
         post(
             "api/playlists/${path(playlist)}/items/add",
             // Adding a big folder takes a while: let the player finish in the background, unless we have to [wait] for it
-            JSONObject().put("items", JSONArray().put(path)).put("replace", replace).put("play", play).put("async", !wait)
+            JSONObject().put("items", JSONArray().put(path)).put("replace", replace).put("play", play).put("async", !wait),
+            if (wait) WORK_TIMEOUT else READ_TIMEOUT
         )
     }
 
@@ -587,7 +588,7 @@ class BeefwebClient(val server: Server) {
         if (play) dropReturn(known)
         val body = JSONObject().put("plref", playlist).put("replace", replace).put("play", play)
         for ((name, value) in filter.parameters()) if (name == "subsong") body.put(name, value.toInt()) else body.put(name, value)
-        post("api/library/add", body)
+        post("api/library/add", body, WORK_TIMEOUT)
     }
 
     // --- Live events ---
@@ -631,7 +632,7 @@ class BeefwebClient(val server: Server) {
     private fun getJson(path: String, params: List<Pair<String, String>> = emptyList()) =
         json(request(path, params, null, false))
 
-    private fun post(path: String, body: JSONObject? = null) { request(path, emptyList(), body, true) }
+    private fun post(path: String, body: JSONObject? = null, timeout: Int = READ_TIMEOUT) { request(path, emptyList(), body, true, timeout) }
 
     private fun json(text: String) = try {
         JSONObject(text)
@@ -639,8 +640,9 @@ class BeefwebClient(val server: Server) {
         throw IOException("This address answers, but it isn't Rimokon Server or Beefweb", e)
     }
 
-    private fun request(path: String, params: List<Pair<String, String>>, body: JSONObject?, post: Boolean): String {
+    private fun request(path: String, params: List<Pair<String, String>>, body: JSONObject?, post: Boolean, timeout: Int = READ_TIMEOUT): String {
         val c = open(path, params)
+        c.readTimeout = timeout
         try {
             if (post) {
                 val bytes = body?.toString()?.toByteArray() ?: ByteArray(0)
@@ -705,6 +707,8 @@ class BeefwebClient(val server: Server) {
     companion object {
         private const val CONNECT_TIMEOUT = 5_000
         private const val READ_TIMEOUT = 20_000
+        /** For big folders on a slow drive. */
+        private const val WORK_TIMEOUT = 15 * 60_000
         /** The server pings every 15 seconds. */
         private const val EVENT_TIMEOUT = 40_000
         private const val STEP_TIMEOUT = 1_500_000_000L

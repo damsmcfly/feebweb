@@ -160,6 +160,9 @@
     <string name="add_to_own">Add to Rimokon playlist</string>
     <string name="add_to_other">Add to another playlist…</string>
     <string name="new_playlist_item">New playlist…</string>
+    <string name="adding">Adding…</string>
+    <string name="adding_to">Adding to “%1$s”…</string>
+    <string name="adding_to_queue">Adding to the queue…</string>
     <string name="added_to">Added to “%1$s”</string>
     <string name="connect_title">Connect to your player</string>
     <string name="connect_help">Install Rimokon Server in foobar2000 on your computer. You’ll find it at github.com/damsmcfly/rimokon-server. Your phone must be on the same network.\n\nThe Beefweb plugin works as well, but without the media library.</string>

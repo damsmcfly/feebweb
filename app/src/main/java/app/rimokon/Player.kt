@@ -34,13 +34,15 @@ import kotlin.concurrent.thread
 object Player {
     enum class Connection { OFF, CONNECTING, ON, FAILED }
 
-    enum class Change { CONNECTION, PLAYER, ARTWORK, PLAYLISTS, TRACKS, QUEUE, SLEEP }
+    enum class Change { CONNECTION, PLAYER, ARTWORK, PLAYLISTS, TRACKS, QUEUE, SLEEP, WORK }
 
     interface Listener { fun onPlayerChanged(change: Change) }
 
     val main = Handler(Looper.getMainLooper())
     private val commands = Executors.newSingleThreadExecutor()
     private val loaders = Executors.newFixedThreadPool(3)
+    /** Adding music can take minutes, and must not keep anything else waiting. */
+    private val workers = Executors.newSingleThreadExecutor()
     private val listeners = LinkedHashSet<Listener>()
     private val users = HashSet<Any>()
     private lateinit var prefs: SharedPreferences
@@ -191,7 +193,11 @@ object Player {
                         synchronized(lock) { stream = s }
                         if (closed) s.close()
                     }) { names ->
-                        val update = client.query("player" in names, "playlists" in names, false)
+                        val update = client.query(
+                            "player" in names,
+                            // Other tracks also mean another number of them, which the player doesn't announce
+                            "playlists" in names || "playlistItems" in names, false
+                        )
                         // Versions before 0.9 have no play queue: they neither announce nor accept it
                         val queue = if ("playQueue" in names) client.query(false, false, true).queue else null
                         delay = MIN_DELAY
@@ -332,6 +338,22 @@ object Player {
         }
     }
 
+    /** What the player is busy with, in the order in which it was asked to. */
+    val work: String? get() = jobs.firstOrNull()?.text
+    private class Job(val text: String)
+    private val jobs = ArrayList<Job>()
+
+    /** The same as [load] for something which may take long. Until it is over, [work] is [text]. */
+    fun <T> work(text: String, source: (BeefwebClient) -> T, done: (T) -> Unit) {
+        if (client == null) return
+        val job = Job(text)
+        jobs += job
+        notify(Change.WORK)
+        load({
+            try { source(it) } finally { main.post { jobs -= job; notify(Change.WORK) } }
+        }, done, workers)
+    }
+
     private fun fail(c: BeefwebClient, e: Exception) {
         val message = describe(e)
         main.post { if (client === c) onError?.invoke(message) }
@@ -358,14 +380,14 @@ object Player {
 
     /** See [BeefwebClient.insertNext]. [done] gets null if it has to be the queue. */
     fun insertNext(add: (BeefwebClient, String) -> Unit, done: (BeefwebClient.Inserted?) -> Unit) =
-        load({ it.insertNext(strings.getString(R.string.queued_playlist), add) }, done)
+        work(strings.getString(R.string.adding), { it.insertNext(strings.getString(R.string.queued_playlist), add) }, done)
 
     /** The same for a folder or file which doesn't have to be in a playlist. [done] gets the number of tracks. */
-    fun enqueueFolder(path: String, next: Boolean, done: (Int) -> Unit) = load({
+    fun enqueueFolder(path: String, next: Boolean, done: (Int) -> Unit) = work(strings.getString(R.string.adding_to_queue), {
         it.enqueueFolder(path, strings.getString(R.string.queued_playlist), next, Settings.returnAfterQueue, Settings.returnPoint) { p -> Settings.returnPoint = p }
     }, done)
 
-    fun enqueueFromLibrary(filter: LibraryFilter, next: Boolean, done: (Int) -> Unit) = load({
+    fun enqueueFromLibrary(filter: LibraryFilter, next: Boolean, done: (Int) -> Unit) = work(strings.getString(R.string.adding_to_queue), {
         it.enqueueFromLibrary(filter, strings.getString(R.string.queued_playlist), next, Settings.returnAfterQueue, Settings.returnPoint) { p -> Settings.returnPoint = p }
     }, done)
 

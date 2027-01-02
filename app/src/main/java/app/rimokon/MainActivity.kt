@@ -27,6 +27,7 @@ import app.rimokon.core.Playback
 import app.rimokon.core.Playlist
 import app.rimokon.core.Server
 import app.rimokon.ui.BarItem
+import app.rimokon.ui.BarsDrawable
 import app.rimokon.ui.CoverView
 import app.rimokon.ui.FILL
 import app.rimokon.ui.FilesScreen
@@ -84,6 +85,9 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var miniPlayer: LinearLayout
     private lateinit var hint: View
     private var hasHint = false
+    private lateinit var work: View
+    private lateinit var workText: TextView
+    private val revealWork = Runnable { work.visibility = View.VISIBLE }
     private var isMiniLeft = false
     private lateinit var miniCover: CoverView
     private lateinit var miniTitle: TextView
@@ -176,6 +180,7 @@ class MainActivity : Activity(), Player.Listener {
         // Otherwise the first event of the new connection does this
         if (Player.connection == Player.Connection.ON) playlistsScreen.refreshSoon()
         showScreen()
+        showWork()
         PlaybackService.startIfUseful(this)
         // Not while everything else is loading
         window.decorView.postDelayed({ if (started) Updates.checkIfDue(this) }, 4000)
@@ -306,7 +311,7 @@ class MainActivity : Activity(), Player.Listener {
         vararg more: Pair<Int, () -> Unit>
     ) {
         val own = getString(R.string.app_playlist)
-        fun addToOwn(replace: Boolean, play: Boolean) = Player.load({ add(it, it.playlistNamed(own).id, replace, play, false) }, {
+        fun addToOwn(replace: Boolean, play: Boolean) = Player.work(getString(R.string.adding_to, own), { add(it, it.playlistNamed(own).id, replace, play, true) }, {
             if (play) playlistsScreen.follow(own)
             toast(getString(R.string.added_to, own))
         })
@@ -315,7 +320,7 @@ class MainActivity : Activity(), Player.Listener {
             if (inserted == null) enqueue(true) { toastQueued(it, true) }
             else toast(getString(R.string.plays_next_in, inserted.playlist) + " · " + countOf(inserted.count))
         }
-        fun addTo(playlist: Playlist) = Player.load({ it.addCounted(playlist.id, append) }, {
+        fun addTo(playlist: Playlist) = Player.work(getString(R.string.adding_to, playlist.title), { it.addCounted(playlist.id, append) }, {
             toast(getString(R.string.added_to, playlist.title) + " · " + countOf(it))
         })
         val current = Player.currentPlaylist
@@ -331,7 +336,7 @@ class MainActivity : Activity(), Player.Listener {
             R.string.add_to_queue to { enqueue(false) { toastQueued(it, false) } },
             *toOwn,
             R.string.replace_and_play to { confirm(getString(R.string.replace_question, own), R.string.replace) { addToOwn(replace = true, play = true) } },
-            R.string.add_to_other to { chooseOther { playlist -> Player.load({ add(it, playlist.id, false, false, false) }, { toast(getString(R.string.added_to, playlist.title)) }) } },
+            R.string.add_to_other to { chooseOther(::addTo) },
             *more
         )
     }
@@ -386,6 +391,7 @@ class MainActivity : Activity(), Player.Listener {
             }
             Player.Change.ARTWORK -> showMiniPlayer()
             Player.Change.SLEEP -> showSleep()
+            Player.Change.WORK -> showWork()
             else -> {}
         }
     }
@@ -476,6 +482,17 @@ class MainActivity : Activity(), Player.Listener {
 
     private fun showHint() {
         hint.visibility = if (hasHint && page == null) View.VISIBLE else View.GONE
+    }
+
+    /** Says what the player is busy with. Most of the time it is done before anybody could read it. */
+    private fun showWork() {
+        val text = Player.work
+        work.removeCallbacks(revealWork)
+        if (text == null) work.visibility = View.GONE
+        else {
+            workText.show(text)
+            if (work.visibility != View.VISIBLE) work.postDelayed(revealWork, 400)
+        }
     }
 
     /** The cover and the buttons change sides for the left hand. The buttons keep their order. */
@@ -685,6 +702,13 @@ class MainActivity : Activity(), Player.Listener {
         }
         hint = hintFrame
         showHint()
+        workText = label(14f)
+        work = row {
+            setPadding(c.dp(MARGIN), c.dp(10), c.dp(MARGIN), c.dp(10))
+            put(ImageView(c).apply { setImageDrawable(BarsDrawable(c.dp(18), color(R.color.accent), 5, wave = true)) }, 18, 18)
+            put(workText, 0, WRAP, 1f).setPadding(c.dp(12), 0, 0, 0)
+            visibility = View.GONE
+        }
         miniPlayer = row {
             setBackgroundColor(color(R.color.surface))
             setPadding(c.dp(MARGIN), c.dp(6), 0, c.dp(6))
@@ -707,6 +731,7 @@ class MainActivity : Activity(), Player.Listener {
         val main = column {
             put(topFrame, FILL, 0, 1f)
             put(hint, FILL)
+            put(work, FILL)
             put(miniPlayer, FILL)
         }
         return (if (side) row() else column()).apply {
