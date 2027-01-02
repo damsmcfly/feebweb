@@ -15,16 +15,18 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
     private val frame = DragFrame(activity, list, ::move)
     private var items = Player.visibleQueue
 
-    override val view: View = activity.column {
+    override val view: View = build()
+
+    private fun build(): View {
         val c = activity
-        put(c.row {
+        val top = c.row {
             setPadding(c.dp(MARGIN), c.dp(8), 0, c.dp(8))
             put(c.label(20f, bold = true).apply { setText(R.string.queue) }, 0, WRAP, 1f)
             put(c.iconButton(R.drawable.ic_clear_all, R.string.clear) {
                 if (items.isNotEmpty())
                     c.confirm(c.getString(R.string.clear_queue_question), R.string.clear) { Player.clearQueue() }
             }, 48, 48)
-        }, FILL)
+        }
         frame.addView(empty)
         empty.show(c.getString(R.string.empty_queue))
         list.emptyView = empty
@@ -35,7 +37,10 @@ class QueueScreen(activity: MainActivity) : Screen(activity) {
             Player.load({ it.playFromQueue(i, item, keep) }, {})
         }
         list.setOnItemLongClickListener { _, _, i, _ -> showMenu(i); true }
-        put(frame, FILL, 0, 1f)
+        return HeaderFrame(c, top, frame, list) {
+            list.setTopSpace(it)
+            empty.setTopSpace(it)
+        }.apply { frame.covered = { covered } }
     }
 
     override fun show() {

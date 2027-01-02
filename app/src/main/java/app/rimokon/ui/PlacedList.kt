@@ -5,7 +5,7 @@ import android.content.Context
 import android.view.ViewTreeObserver
 import android.widget.ListView
 
-/** How far a list is scrolled: the first visible row, and where its top is. */
+/** How far a list is scrolled: the first visible row, and how far its top is below the space above the list. */
 data class Place(val position: Int = 0, val offset: Int = 0)
 
 /** A list which can return to a [Place]. */
@@ -15,7 +15,15 @@ class PlacedList(context: Context) : ListView(context), ViewTreeObserver.OnPreDr
     private var wanted: Place? = null
 
     val place get() = wanted ?: current
-    private val current get() = Place(firstVisiblePosition, getChildAt(0)?.top ?: 0)
+    private val current get() = Place(firstVisiblePosition, (getChildAt(0)?.top ?: paddingTop) - paddingTop)
+
+    /** Keeps [height] free above the first row. */
+    fun setTopSpace(height: Int) {
+        if (paddingTop == height) return
+        val place = place
+        setPadding(paddingLeft, height, paddingRight, paddingBottom)
+        restore(place)
+    }
 
     /**
      * Scrolls to [place] as soon as the rows are there. Doing it only once isn't enough: if the size of the list changes

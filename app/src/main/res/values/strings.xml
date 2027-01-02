@@ -227,6 +227,7 @@
     <string name="display">Display</string>
     <string name="show_volume">Show the volume bar</string>
     <string name="show_volume_help">On the Playing screen. The volume keys of your phone always work.</string>
+    <string name="visible_rows">%1$d – %2$d / %3$d</string>
     <string name="playlist_numbers">Numbers in playlists</string>
     <string name="playlist_numbers_help">Shows the position of each track in front of its title.</string>
     <string name="text_size">Text size</string>

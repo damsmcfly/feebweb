@@ -320,6 +320,8 @@ class EmptyView(context: Context) : LinearLayout(context) {
         put(slot)
     }
 
+    fun setTopSpace(height: Int) = setPadding(paddingLeft, context.dp(32) + height, paddingRight, paddingBottom)
+
     /** [isBusy] is for anything that takes care of itself if the user waits. */
     fun show(message: String, button: View? = null, isBusy: Boolean = message == context.getString(R.string.loading)) {
         text.text = message

@@ -7,7 +7,6 @@ import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import android.widget.AbsListView
 import android.widget.BaseAdapter
 import app.rimokon.MainActivity
 import app.rimokon.Player
@@ -79,12 +78,6 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         val c = activity
         list.adapter = adapter
         list.isFastScrollEnabled = true
-        list.setOnScrollListener(object : AbsListView.OnScrollListener {
-            override fun onScrollStateChanged(view: AbsListView, state: Int) {
-                if (state == AbsListView.OnScrollListener.SCROLL_STATE_IDLE) loadArtworkAhead()
-            }
-            override fun onScroll(view: AbsListView, first: Int, visible: Int, total: Int) {}
-        })
         list.setOnItemClickListener { _, _, i, _ -> adapter.getItem(i)?.let { if (moving) showMoveMenu(it) else play(it) } }
         list.setOnItemLongClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::showTrackMenu); true }
         search.addTextChangedListener(object : TextWatcher {
@@ -100,7 +93,9 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         moveBar.setPadding(c.dp(MARGIN), c.dp(4), 0, c.dp(4))
         moveBar.put(c.label(13f, R.color.text_dim, lines = 3).apply { setText(R.string.reorder_help) }, 0, WRAP, 1f)
         moveBar.put(c.iconButton(R.drawable.ic_check, R.string.done) { setMoving(false) }, 48, 48)
-        return c.column {
+        frame.addView(empty)
+        list.emptyView = empty
+        val top = c.column {
             put(c.row {
                 setPadding(c.dp(MARGIN), c.dp(8), 0, c.dp(8))
                 put(c.column {
@@ -117,9 +112,14 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             }, FILL)
             put(searchBar, FILL)
             put(moveBar, FILL)
-            frame.addView(empty)
-            list.emptyView = empty
-            put(frame, FILL, 0, 1f)
+        }
+        return HeaderFrame(c, top, frame, list, { moving || searchBar.visibility == View.VISIBLE }) {
+            list.setTopSpace(it)
+            empty.setTopSpace(it)
+        }.apply {
+            hasPosition = true
+            onIdle = ::loadArtworkAhead
+            frame.covered = { covered }
         }
     }
 
@@ -174,6 +174,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
             // Shows what we already know about this playlist, while loading it again
             tracks = if (p == null) Tracks(0) else known.getOrPut(p.id) { Tracks(p.itemCount) }
             adapter.notifyDataSetChanged()
+            header?.reset()
             list.restore(tracks.place)
             refresh(tracks.place.position)
         } else if (p != null && p.itemCount != tracks.total) {

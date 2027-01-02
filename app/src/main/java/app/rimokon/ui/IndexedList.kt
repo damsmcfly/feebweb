@@ -52,6 +52,13 @@ class IndexedList(context: Context) : LinearLayout(context) {
         index.visibility = if (letters.isEmpty() || !Settings.showIndex) GONE else VISIBLE
     }
 
+    /** Keeps [height] free at the top, for what is in front of the list there. */
+    fun setTopSpace(height: Int) {
+        list.setTopSpace(height)
+        empty.setTopSpace(height)
+        index.layoutParams = (index.layoutParams as LayoutParams).apply { topMargin = height }
+    }
+
     private fun jump(letter: String, position: Int) {
         bubble.text = letter
         bubble.visibility = VISIBLE

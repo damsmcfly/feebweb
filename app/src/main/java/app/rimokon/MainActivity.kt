@@ -38,6 +38,7 @@ import app.rimokon.ui.QueueScreen
 import app.rimokon.ui.Screen
 import app.rimokon.ui.ServerScreen
 import app.rimokon.ui.SettingsScreen
+import app.rimokon.ui.TopFrame
 import app.rimokon.ui.WRAP
 import app.rimokon.ui.applyLook
 import app.rimokon.ui.menu
@@ -89,6 +90,7 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var miniArtist: TextView
     private lateinit var miniButton: ImageView
     private lateinit var topBar: View
+    private lateinit var topFrame: TopFrame
     private lateinit var settingsButton: View
     private lateinit var tabBar: LinearLayout
     private var selected = BarItem.PLAYING
@@ -103,6 +105,12 @@ class MainActivity : Activity(), Player.Listener {
     /** Without an answer from the player for some time, which brings the line at the top back. */
     private var isLost = false
     private var isWaiting = false
+
+    /** The height of the status bar, which lists go on behind. */
+    var insetTop = 0; private set
+
+    /** Whoever lost the connection has to see it. */
+    val isHeaderLocked get() = isLost
     private val markLost = Runnable { isWaiting = false; isLost = true; showStatus() }
 
     /** Whether the settings are a tab right now, rather than a page on top of the tabs. */
@@ -416,6 +424,7 @@ class MainActivity : Activity(), Player.Listener {
                 isLost = Player.connection == Player.Connection.FAILED
             }
         }
+        if (isLost) screen.header?.reveal()
         val isInBar = BarItem.SETTINGS in Settings.barItems
         topBar.visibility = if (page == null && (isLost || !isInBar)) View.VISIBLE else View.GONE
         settingsButton.visibility = if (isInBar) View.GONE else View.VISIBLE
@@ -563,11 +572,16 @@ class MainActivity : Activity(), Player.Listener {
             content.removeAllViews()
             content.addView(view, FrameLayout.LayoutParams(FILL, FILL))
         }
+        screen.header?.reset()
+        moveTopBar(0)
         screen.show()
         showBar()
         showStatus()
         showMiniPlayer()
     }
+
+    /** The line at the top goes with the header of a list. */
+    fun moveTopBar(offset: Int) { topBar.translationY = -offset.toFloat() }
 
     /** Also visible while its settings are open, to see what it will look like. */
     fun showBar() {
@@ -610,6 +624,12 @@ class MainActivity : Activity(), Player.Listener {
             }, if (side) FILL else 0, if (side) 0 else 60, 1f)
             Tab(item, image, text, button)
         }
+    }
+
+    private fun setInsetTop(height: Int, side: Boolean) {
+        insetTop = height
+        topFrame.inset = height
+        if (side) tabBar.setPadding(0, height, 0, 0)
     }
 
     private fun build(): View {
@@ -683,9 +703,9 @@ class MainActivity : Activity(), Player.Listener {
         val side = isLandscape
         tabBar = if (side) column() else row()
         fillBar()
+        topFrame = TopFrame(c, content, topBar)
         val main = column {
-            put(topBar, FILL)
-            put(content, FILL, 0, 1f)
+            put(topFrame, FILL, 0, 1f)
             put(hint, FILL)
             put(miniPlayer, FILL)
         }
@@ -701,11 +721,14 @@ class MainActivity : Activity(), Player.Listener {
             setOnApplyWindowInsetsListener { v, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-                    v.setPadding(i.left, i.top, i.right, i.bottom)
+                    v.setPadding(i.left, 0, i.right, i.bottom)
+                    setInsetTop(i.top, side)
                     WindowInsets.CONSUMED
                 } else {
                     @Suppress("DEPRECATION")
-                    v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                    v.setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                    @Suppress("DEPRECATION")
+                    setInsetTop(insets.systemWindowInsetTop, side)
                     @Suppress("DEPRECATION")
                     insets.consumeSystemWindowInsets()
                 }

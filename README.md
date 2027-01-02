@@ -41,6 +41,7 @@ computer (a plugin for foobar2000).
 **Your way**
 - Choose what's in the bottom bar
 - Light and dark, with Monokai Pro and Gruvbox themes and any accent color
+- Lists use the whole screen while you scroll
 - Text size, track numbers in playlists, and a volume bar you can hide
 - Left-handed mode
 - No ads, no account, no tracking

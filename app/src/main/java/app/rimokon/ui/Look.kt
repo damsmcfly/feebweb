@@ -1,5 +1,6 @@
 package app.rimokon.ui
 
+import android.graphics.Color
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -68,7 +69,12 @@ fun Activity.applyLook() {
     popups[if (id == Palette.TINTED) "${id}_${similar.name.lowercase()}_$mode" else "${id}_$mode"]?.let { theme.applyStyle(it, true) }
     window.setBackgroundDrawable(ColorDrawable(palette.background))
     @Suppress("DEPRECATION")
-    window.statusBarColor = palette.background
+    window.statusBarColor = Color.TRANSPARENT
+    // Lists go on behind the status bar. Newer versions do this anyway.
+    if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+    else @Suppress("DEPRECATION") window.decorView.apply {
+        systemUiVisibility = systemUiVisibility or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+    }
     // The buttons on it can't be dark before version 8.1
     @Suppress("DEPRECATION")
     if (isNight || Build.VERSION.SDK_INT >= 27) window.navigationBarColor = palette.background

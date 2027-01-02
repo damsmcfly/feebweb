@@ -8,6 +8,9 @@ import app.rimokon.Player
 abstract class Screen(protected val activity: MainActivity) {
     abstract val view: View
 
+    /** For screens which are a list. */
+    val header get() = view as? HeaderFrame
+
     /** Called for changes of the player while this screen is visible. */
     abstract fun update(change: Player.Change)
 

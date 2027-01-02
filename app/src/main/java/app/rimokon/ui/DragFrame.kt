@@ -18,6 +18,9 @@ import android.widget.ListView
 @SuppressLint("ViewConstructor")
 class DragFrame(context: Context, private val list: ListView, private val moved: (Int, Int) -> Unit) : FrameLayout(context) {
     var canDrag = false
+
+    /** How much of the top is covered by something else. */
+    var covered: () -> Int = { 0 }
     private var from = -1
     private var to = -1
     private var count = 0
@@ -31,8 +34,9 @@ class DragFrame(context: Context, private val list: ListView, private val moved:
     private val scrolling = object : Runnable {
         override fun run() {
             if (from < 0) return
+            val top = covered() + edge
             val step = when {
-                y < edge -> y - edge
+                y < top -> y - top
                 y > height - edge -> y - (height - edge)
                 else -> 0
             }

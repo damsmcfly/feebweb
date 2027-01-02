@@ -75,7 +75,7 @@ class LibraryScreen(
     private var generation = 0
     private val searching = Runnable { search() }
 
-    override val view: View = activity.column {
+    override val view: View = HeaderFrame(activity, activity.column {
         val c = activity
         put(breadcrumb, FILL)
         put(c.row {
@@ -92,10 +92,12 @@ class LibraryScreen(
             put(add, 48, 48)
             put(addSpace, MARGIN, 1)
         }, FILL)
+    }, content, list, { levels.lastOrNull()?.search == true }, content::setTopSpace)
+
+    init {
         list.adapter = adapter
         list.setOnItemClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::open) }
         list.setOnItemLongClickListener { _, _, i, _ -> adapter.getItem(i)?.let(::showMenu); true }
-        put(content, FILL, 0, 1f)
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -189,6 +191,7 @@ class LibraryScreen(
         breadcrumb.show(levels.map { it.title.ifEmpty { activity.getString(R.string.unknown) } })
         showIndex(l)
         adapter.notifyDataSetChanged()
+        header?.reset()
         list.restore(l.place)
         showCount()
         val keyboard = activity.getSystemService(InputMethodManager::class.java)

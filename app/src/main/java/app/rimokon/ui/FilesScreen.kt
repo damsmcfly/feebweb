@@ -39,7 +39,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
     /** Where browsing starts: in the list of roots or, if there is only one, right inside it. */
     private val first get() = if (levels[0].entries?.size == 1) 1 else 0
 
-    override val view: View = activity.column {
+    override val view: View = HeaderFrame(activity, activity.column {
         val c = activity
         put(breadcrumb, FILL)
         put(c.row {
@@ -50,13 +50,15 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
             put(random, WRAP, 40)
             put(View(c), MARGIN, 1)
         }, FILL)
+    }, content, list, setTopSpace = content::setTopSpace)
+
+    init {
         list.adapter = adapter
         list.setOnItemClickListener { _, _, i, _ ->
             val entry = adapter.getItem(i)
             if (entry.isDirectory) open(entry) else showMenu(entry)
         }
         list.setOnItemLongClickListener { _, _, i, _ -> showMenu(adapter.getItem(i)); true }
-        put(content, FILL, 0, 1f)
     }
 
     override fun show() = display()
@@ -120,6 +122,7 @@ class FilesScreen(activity: MainActivity) : Screen(activity) {
         showRandom()
         if (level.entries == null) load(level) else loadCovers()
         adapter.notifyDataSetChanged()
+        header?.reset()
         list.restore(level.place)
         if (level.isOld) load(level)
         // The list of roots isn't shown if there is only one, but there may be more by now
