@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.Menu
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -34,12 +35,17 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
     private val elapsed = activity.label(12f, R.color.text_dim)
     private val duration = activity.label(12f, R.color.text_dim)
     private val infoButton = activity.iconButton(R.drawable.ic_info, R.string.info) { toggleInfo() }
+    private val sleepText = activity.label(13f, R.color.accent)
+    /** Only while there is none at the top of the app. */
+    private val sleepButton: ImageView = activity.iconButton(R.drawable.ic_sleep, R.string.sleep_timer) { chooseSleep() }
     private val seek = activity.slider(R.string.position, SEEK_STEPS)
     private val playPause = activity.iconButton(R.drawable.ic_play, R.string.play, R.color.on_accent) { Player.run { it.playPause() } }
     private val mute = activity.iconButton(R.drawable.ic_mute, R.string.mute) { Player.toggleMute() }
     private val volume = activity.slider(R.string.volume, 100)
     private val volumeText = activity.label(12f, R.color.text_dim)
     private val steps = activity.row()
+    private val volumeRow = activity.row()
+    private var portrait: CoverWithDetails? = null
     private val order = activity.iconButton(R.drawable.ic_order, R.string.playback_order) { showOptions() }
     private var seeking = false
     private var changingVolume = false
@@ -103,6 +109,8 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
                 album.background = c.rowBackground()
                 album.setOnClickListener { openAlbum() }
             }, 0, WRAP, 1f)
+            put(sleepText)
+            put(sleepButton, 48, 48)
             put(infoButton, 48, 48)
         }
         val controls = c.column {
@@ -131,9 +139,8 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
                 put(View(c), 0, 1, 1f)
                 put(c.iconButton(R.drawable.ic_stop, R.string.stop) { Player.run { it.stop() } }, 48, 48)
             }, FILL)
-            put(View(c), FILL, 4)
-            put(c.row {
-                setPadding(0, 0, c.dp(MARGIN), 0)
+            put(volumeRow.apply {
+                setPadding(0, c.dp(4), c.dp(MARGIN), 0)
                 put(mute, 48, 48)
                 put(volume, 0, 48, 1f)
                 put(steps, 0, WRAP, 1f)
@@ -143,15 +150,14 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         return if (landscape) c.row {
             put(SquareFrame(c, coverFrame).apply { setPadding(c.dp(4), 0, 0, c.dp(4)) }, WRAP, FILL)
             put(ScrollView(c).apply { isFillViewport = true; controls.gravity = Gravity.CENTER_VERTICAL; addView(controls) }, 0, FILL, 1f)
-        } else c.column {
-            put(CoverWithDetails(c, coverFrame, details).apply { setPadding(0, c.dp(4), 0, 0) }, FILL, 0, 1f)
-            put(controls, FILL)
-        }
+        } else CoverWithDetails(c, coverFrame, details, controls).apply { setPadding(0, c.dp(4), 0, 0); portrait = this }
     }
 
     override fun show() {
         update(Player.Change.PLAYER)
         update(Player.Change.ARTWORK)
+        volumeRow.visibility = if (Settings.showVolume) View.VISIBLE else View.GONE
+        portrait?.hasSpaceBelow = !Settings.showVolume
         val space = activity.dp(Settings.artworkPadding)
         coverFrame.setPadding(space, space, space, space)
         cover.invalidateOutline()
@@ -204,6 +210,15 @@ class PlayingScreen(activity: MainActivity) : Screen(activity) {
         if (info.visibility != View.VISIBLE) return false
         toggleInfo()
         return true
+    }
+
+    private fun chooseSleep() = activity.chooseSleep(sleepButton)
+
+    fun showSleep(visible: Boolean, end: String, active: Boolean) {
+        sleepButton.visibility = if (visible) View.VISIBLE else View.GONE
+        sleepText.visibility = if (visible && end.isNotEmpty()) View.VISIBLE else View.GONE
+        sleepText.show(end)
+        sleepButton.tint(if (active) R.color.accent else R.color.text)
     }
 
     private fun openArtist() {

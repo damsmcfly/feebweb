@@ -277,7 +277,7 @@ class RowView(context: Context, trailing: Int = 0, extra: Int = 0, private val a
         setPadding(if (isLeft && handle == null) 0 else context.dp(MARGIN), paddingTop, if (isLeft) context.dp(MARGIN) else 0, paddingBottom)
     }
 
-    fun bind(titleText: String, subtitleText: String, sideText: String = "", iconImage: Int = 0, active: Boolean = false) {
+    fun bind(titleText: CharSequence, subtitleText: String, sideText: String = "", iconImage: Int = 0, active: Boolean = false) {
         if ((followsHand && Settings.rowButtonsLeft) != isLeft) arrange()
         // May have been used for a row which was dragged, see DragFrame
         alpha = 1f

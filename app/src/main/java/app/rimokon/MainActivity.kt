@@ -98,6 +98,14 @@ class MainActivity : Activity(), Player.Listener {
     /** A full-size screen on top of the tabs: the settings, the choice of a player, or nothing. */
     private var page: Screen? = null
     private var serversFromSettings = false
+
+    /** Without an answer from the player for some time, which brings the line at the top back. */
+    private var isLost = false
+    private var isWaiting = false
+    private val markLost = Runnable { isWaiting = false; isLost = true; showStatus() }
+
+    /** Whether the settings are a tab right now, rather than a page on top of the tabs. */
+    val hasSettingsTab get() = page !== settingsScreen
     private var shownServer: String? = null
 
     /** The playlist shown on the playlists tab. */
@@ -112,12 +120,13 @@ class MainActivity : Activity(), Player.Listener {
         BarItem.PLAYLISTS -> playlistsScreen
         BarItem.QUEUE -> queueScreen
         BarItem.MEDIA -> screenOf(Settings.mediaView)
+        BarItem.SETTINGS -> settingsScreen
         else -> mediaScreens.getOrPut(item) { if (item == BarItem.FOLDERS) FilesScreen(this) else LibraryScreen(this, item) }
     }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        Settings.nightOverride(base.resources.configuration)?.let(::applyOverrideConfiguration)
+        Settings.override(base.resources.configuration)?.let(::applyOverrideConfiguration)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -165,6 +174,8 @@ class MainActivity : Activity(), Player.Listener {
 
     override fun onStop() {
         started = false
+        content.removeCallbacks(markLost)
+        isWaiting = false
         // For changes of the colors, and if nothing is playing
         PlayerWidget.show(this)
         Player.removeListener(this)
@@ -185,6 +196,7 @@ class MainActivity : Activity(), Player.Listener {
             page != null && Player.server != null -> closePage()
             page == null && visit != null -> leaveVisit()
             page == null && selected !in Settings.barItems -> select(previous?.takeIf { it in Settings.barItems } ?: Settings.startTab)
+            page == null && selected == BarItem.SETTINGS && Settings.lastTab != BarItem.SETTINGS -> select(Settings.lastTab)
             // Back to where the app starts, before leaving it
             page == null && !Settings.resumeTab && selected != Settings.startTab -> select(Settings.startTab)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -220,9 +232,16 @@ class MainActivity : Activity(), Player.Listener {
 
     /** Shows the bottom bar as it is in the settings now. */
     fun barChanged() {
+        val asTab = BarItem.SETTINGS in Settings.barItems
+        // They are open while this happens, and stay open
+        if (asTab && page === settingsScreen) {
+            page = null
+            visit = null
+            selected = BarItem.SETTINGS
+        } else if (!asTab && page == null && selected == BarItem.SETTINGS) page = settingsScreen
         if (selected !in Settings.barItems) selected = Settings.startTab
         fillBar()
-        showBar()
+        showScreen()
     }
 
     fun applyKeepScreenOn() {
@@ -333,6 +352,7 @@ class MainActivity : Activity(), Player.Listener {
     /** A player was chosen: show it. */
     fun closeServers() {
         page = null
+        if (selected == BarItem.SETTINGS) selected = Settings.lastTab
         showScreen()
     }
 
@@ -377,7 +397,25 @@ class MainActivity : Activity(), Player.Listener {
         }))
         status.maxLines = if (failed) 4 else 1
         retry.visibility = if (failed) View.VISIBLE else View.GONE
+        showTopBar()
         showSleep()
+    }
+
+    /** With the settings in the bar, the line at the top only shows up if there is something wrong. */
+    private fun showTopBar() {
+        when (Player.connection) {
+            // Usually takes a moment only, for which nothing should move
+            Player.Connection.CONNECTING -> if (!isLost && !isWaiting) {
+                isWaiting = true
+                content.postDelayed(markLost, 2000)
+            }
+            else -> {
+                content.removeCallbacks(markLost)
+                isWaiting = false
+                isLost = Player.connection == Player.Connection.FAILED
+            }
+        }
+        topBar.visibility = if (page == null && (isLost || BarItem.SETTINGS !in Settings.barItems)) View.VISIBLE else View.GONE
     }
 
     private fun showSleep() {
@@ -387,11 +425,12 @@ class MainActivity : Activity(), Player.Listener {
         sleepText.visibility = if (visible && end != null) View.VISIBLE else View.GONE
         sleepText.show(if (end == null) "" else PlaybackService.clock(this, end))
         sleepButton.tint(if (SleepTimer.isActive) R.color.accent else R.color.text)
+        playingScreen.showSleep(visible && topBar.visibility != View.VISIBLE, sleepText.text.toString(), SleepTimer.isActive)
     }
 
-    private fun chooseSleep() {
+    fun chooseSleep(anchor: View) {
         if (Player.state?.playback != Playback.PLAYING && !SleepTimer.isActive) return toast(R.string.nothing_playing)
-        val menu = PopupMenu(this, sleepButton)
+        val menu = PopupMenu(this, anchor)
         val actions = ArrayList<() -> Unit>()
         fun add(text: String, action: () -> Unit) {
             menu.menu.add(Menu.NONE, actions.size, Menu.NONE, text)
@@ -510,7 +549,7 @@ class MainActivity : Activity(), Player.Listener {
         if (item !in Settings.barItems) previous = selected
         selected = item
         visit = null
-        Settings.lastTab = item
+        if (item != BarItem.SETTINGS) Settings.lastTab = item
         page = null
         showScreen()
     }
@@ -521,7 +560,6 @@ class MainActivity : Activity(), Player.Listener {
             content.removeAllViews()
             content.addView(view, FrameLayout.LayoutParams(FILL, FILL))
         }
-        topBar.visibility = if (page != null) View.GONE else View.VISIBLE
         screen.show()
         showBar()
         showStatus()
@@ -548,7 +586,9 @@ class MainActivity : Activity(), Player.Listener {
         tabBar.removeAllViews()
         tabs = Settings.barItems.map { item ->
             val image = icon(item.icon)
-            val text = label(12f).apply { setText(item.short); gravity = Gravity.CENTER }
+            // There is little room, so these only follow the chosen size halfway
+            val factor = Settings.textSize.factor
+            val text = label(12f * (1 + factor) / 2 / factor).apply { setText(item.short); gravity = Gravity.CENTER }
             val button = tabBar.put(column {
                 gravity = Gravity.CENTER
                 put(image, 24, 24)
@@ -585,7 +625,7 @@ class MainActivity : Activity(), Player.Listener {
         }
         retry = iconButton(R.drawable.ic_refresh, R.string.retry) { Player.reconnect() }
         sleepText = label(13f, R.color.accent)
-        sleepButton = iconButton(R.drawable.ic_sleep, R.string.sleep_timer) { chooseSleep() }
+        sleepButton = iconButton(R.drawable.ic_sleep, R.string.sleep_timer) { chooseSleep(sleepButton) }
         topBar = row {
             setPadding(c.dp(MARGIN), c.dp(4), 0, 0)
             // As wide as its text, but never over the buttons

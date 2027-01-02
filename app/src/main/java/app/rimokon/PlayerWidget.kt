@@ -74,7 +74,7 @@ class PlayerWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, PlayerWidget::class.java))
             if (ids.isEmpty()) return
             // The app's setting for light or dark may differ from that of Android
-            val themed = Settings.nightOverride(context.resources.configuration)?.let(context::createConfigurationContext) ?: context
+            val themed = Settings.override(context.resources.configuration, withText = false)?.let(context::createConfigurationContext) ?: context
             val item = state?.item
             val title = message ?: item?.title ?: context.getString(R.string.nothing_playing)
             val artist = if (message != null) Player.server?.displayName.orEmpty() else item?.artist.orEmpty()

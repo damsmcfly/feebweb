@@ -65,12 +65,20 @@ class SquareFrame(context: Context, private val child: View) : ViewGroup(context
 }
 
 /** Keeps the track details right below the cover, which may use the full width. Any space left is shared evenly by the gaps. */
-class CoverWithDetails(context: Context, private val cover: View, private val details: View) : ViewGroup(context) {
+class CoverWithDetails(context: Context, private val cover: View, private val details: View, private val controls: View) : ViewGroup(context) {
     private val gap = context.dp(12)
+
+    /** Whether the free space is also shared with the bottom, for controls which end with the big buttons. */
+    var hasSpaceBelow = false
+        set(value) {
+            if (field != value) requestLayout()
+            field = value
+        }
 
     init {
         addView(cover)
         addView(details)
+        addView(controls)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -78,11 +86,10 @@ class CoverWithDetails(context: Context, private val cover: View, private val de
         val height = MeasureSpec.getSize(heightMeasureSpec)
         val innerWidth = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         val innerHeight = (height - paddingTop - paddingBottom).coerceAtLeast(0)
-        details.measure(
-            MeasureSpec.makeMeasureSpec(innerWidth, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(innerHeight, MeasureSpec.AT_MOST)
-        )
-        val size = min(innerWidth, (innerHeight - gap - details.measuredHeight).coerceAtLeast(0))
+        val wide = MeasureSpec.makeMeasureSpec(innerWidth, MeasureSpec.EXACTLY)
+        controls.measure(wide, MeasureSpec.makeMeasureSpec(innerHeight, MeasureSpec.AT_MOST))
+        details.measure(wide, MeasureSpec.makeMeasureSpec(innerHeight - controls.measuredHeight, MeasureSpec.AT_MOST))
+        val size = min(innerWidth, (innerHeight - gap - details.measuredHeight - controls.measuredHeight).coerceAtLeast(0))
         val spec = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
         cover.measure(spec, spec)
         setMeasuredDimension(width, height)
@@ -90,12 +97,14 @@ class CoverWithDetails(context: Context, private val cover: View, private val de
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val size = cover.measuredWidth
-        val free = b - t - paddingTop - paddingBottom - size - gap - details.measuredHeight
-        val share = (free / 3).coerceAtLeast(0)
+        val free = b - t - paddingTop - paddingBottom - size - gap - details.measuredHeight - controls.measuredHeight
+        val share = (free / if (hasSpaceBelow) 4 else 3).coerceAtLeast(0)
         val top = paddingTop + share
         val left = (r - l - size) / 2
         cover.layout(left, top, left + size, top + size)
         val below = top + size + gap + share
         details.layout(paddingLeft, below, paddingLeft + details.measuredWidth, below + details.measuredHeight)
+        val end = b - t - paddingBottom - if (hasSpaceBelow) share else 0
+        controls.layout(paddingLeft, end - controls.measuredHeight, paddingLeft + controls.measuredWidth, end)
     }
 }

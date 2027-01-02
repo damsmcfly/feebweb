@@ -16,7 +16,9 @@ enum class BarItem(val icon: Int, val title: Int, /** For the bar itself. */ val
     LABELS(R.drawable.ic_label, R.string.labels),
     FOLDERS(R.drawable.ic_folder, R.string.folders),
     RECENT(R.drawable.ic_recent, R.string.recently_added, R.string.recent),
-    SEARCH(R.drawable.ic_search, R.string.search);
+    SEARCH(R.drawable.ic_search, R.string.search),
+    /** Replaces the line at the top, which has the same button. */
+    SETTINGS(R.drawable.ic_settings, R.string.settings);
 
     companion object {
         val default = listOf(PLAYING, PLAYLISTS, QUEUE, MEDIA)

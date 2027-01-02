@@ -48,6 +48,14 @@ object Settings {
         LIGHT(R.string.theme_light)
     }
 
+    /** On top of Android's own font size. */
+    enum class TextSize(val factor: Float, val title: Int) {
+        SMALL(.87f, R.string.text_small),
+        NORMAL(1f, R.string.text_normal),
+        LARGE(1.15f, R.string.text_large),
+        LARGEST(1.3f, R.string.text_largest)
+    }
+
     /** Half the width of the artwork, which makes it a circle. */
     const val MAX_CORNERS = 50
     private const val DEFAULT_CORNERS = 4
@@ -69,14 +77,23 @@ object Settings {
         })
     }
 
-    /** What an activity has to change in its configuration on older versions, or null. */
-    fun nightOverride(base: Configuration): Configuration? {
-        if (Build.VERSION.SDK_INT >= 31 || brightness == Brightness.SYSTEM) return null
-        val night = if (brightness == Brightness.DARK) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    var textSize: TextSize
+        get() = TextSize.values().find { it.name == prefs.getString("text_size", null) } ?: TextSize.NORMAL
+        set(value) = prefs.edit().putString("text_size", value.name).apply()
+
+    /** What has to change in the configuration of an activity or, without [withText], of the widget; null for nothing. */
+    fun override(base: Configuration, withText: Boolean = true): Configuration? {
+        // Newer versions know the brightness already, see [applyBrightness]
+        val ownNight = Build.VERSION.SDK_INT < 31 && brightness != Brightness.SYSTEM
+        val factor = if (withText) textSize.factor else 1f
+        if (!ownNight && factor == 1f) return null
         return Configuration().apply {
-            // Everything else stays as it is
-            fontScale = 0f
-            uiMode = base.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night
+            // Zero leaves it as it is, like everything else
+            fontScale = if (factor == 1f) 0f else base.fontScale * factor
+            if (ownNight) {
+                val night = if (brightness == Brightness.DARK) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                uiMode = base.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night
+            }
         }
     }
 
@@ -137,7 +154,7 @@ object Settings {
     private fun barItem(key: String, oldKey: String): BarItem {
         val items = barItems
         val name = prefs.getString(key, null) ?: BarItem.default.getOrNull(prefs.getInt(oldKey, 0))?.name
-        return items.find { it.name == name } ?: items.first()
+        return items.find { it.name == name } ?: items.find { it != BarItem.SETTINGS } ?: items.first()
     }
 
     /** What was last chosen from the media menu. */
@@ -186,6 +203,16 @@ object Settings {
     var skippedUpdate: String?
         get() = prefs.getString("skipped_update", null)
         set(value) = prefs.edit().putString("skipped_update", value).apply()
+
+    /** The volume bar on the Playing tab. */
+    var showVolume: Boolean
+        get() = prefs.getBoolean("show_volume", true)
+        set(value) = prefs.edit().putBoolean("show_volume", value).apply()
+
+    /** Whether tracks in playlists have their position in front of the title. */
+    var playlistNumbers: Boolean
+        get() = prefs.getBoolean("playlist_numbers", false)
+        set(value) = prefs.edit().putBoolean("playlist_numbers", value).apply()
 
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", false)

@@ -63,6 +63,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
     var section: Section? = null
 
     private val title = activity.label(20f, bold = true)
+    private val backButton = activity.iconButton(R.drawable.ic_back, R.string.back) { goBack() }
     private val index = activity.column { for (s in Section.values()) put(entry(s), FILL) }
     private val pages = Section.values().associateWith { s -> activity.column { fill(s); put(View(context), FILL, 24) } }
     private val scroll = ScrollView(activity)
@@ -71,10 +72,17 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         val c = activity
         put(c.row {
             setPadding(0, c.dp(8), c.dp(MARGIN), c.dp(8))
-            put(c.iconButton(R.drawable.ic_back, R.string.back) { if (!back()) c.closePage() }, 48, 48)
+            put(backButton, 48, 48)
             put(title, 0, WRAP, 1f).setPadding(c.dp(MARGIN), 0, 0, 0)
         }, FILL)
         put(scroll, FILL, 0, 1f)
+    }
+
+    private fun goBack() { if (!back()) activity.closePage() }
+
+    override fun toTop() {
+        section = null
+        scroll.scrollTo(0, 0)
     }
 
     override fun back(): Boolean {
@@ -88,6 +96,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
         // The bar may have changed
         refreshOptions()
         title.setText(section?.title ?: R.string.settings)
+        // A tab has nothing to go back to
+        backButton.visibility = if (section == null && activity.hasSettingsTab) View.GONE else View.VISIBLE
         activity.showBar()
         val page = pages[section] ?: index
         if (scroll.getChildAt(0) === page) return
@@ -129,6 +139,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                     Settings.keepScreenOn = it
                     c.applyKeepScreenOn()
                 }
+                switch(R.string.show_volume, R.string.show_volume_help, { Settings.showVolume }) { Settings.showVolume = it }
+                switch(R.string.playlist_numbers, R.string.playlist_numbers_help, { Settings.playlistNumbers }) { Settings.playlistNumbers = it }
                 if (PlayerWidget.canBeAdded(c)) {
                     val widget = RowView(c, hasIcon = false)
                     widget.bind(c.getString(R.string.add_widget), c.getString(R.string.add_widget_help))
@@ -223,6 +235,14 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
                         Settings.brightness = b
                         // Android 12 and later start the activity again by themselves if necessary
                         if (Build.VERSION.SDK_INT >= 31) Settings.applyBrightness(c) else c.recreate()
+                    }
+                }
+                heading(R.string.text_size)
+                segments(Settings.TextSize.values().map { it.title }, { Settings.textSize.ordinal }) {
+                    val size = Settings.TextSize.values()[it]
+                    if (size != Settings.textSize) {
+                        Settings.textSize = size
+                        c.recreate()
                     }
                 }
                 heading(R.string.colors)
@@ -345,7 +365,7 @@ class SettingsScreen(activity: MainActivity) : Screen(activity) {
 
     private fun chooseStartTab() {
         val menu = PopupMenu(activity, startTab, Gravity.END)
-        for (item in Settings.barItems) menu.menu.add(Menu.NONE, item.ordinal, Menu.NONE, item.title)
+        for (item in Settings.barItems) if (item != BarItem.SETTINGS) menu.menu.add(Menu.NONE, item.ordinal, Menu.NONE, item.title)
         menu.setOnMenuItemClickListener { Settings.startTab = BarItem.values()[it.itemId]; refreshOptions(); true }
         menu.show()
     }

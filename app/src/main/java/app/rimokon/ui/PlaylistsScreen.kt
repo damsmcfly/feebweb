@@ -2,6 +2,8 @@ package app.rimokon.ui
 
 import android.text.Editable
 import android.text.TextWatcher
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -405,6 +407,14 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
         )
     }
 
+    /** The title with the position in the playlist in front of it. */
+    private fun numbered(track: Track): CharSequence {
+        val number = "${track.index + 1}"
+        return SpannableString("$number  ${track.title}").apply {
+            setSpan(ForegroundColorSpan(activity.color(R.color.text_dim)), 0, number.length, 0)
+        }
+    }
+
     private inner class TrackAdapter : BaseAdapter() {
         // Rows without any text would only be confusing, so nothing is shown before the first page is there
         override fun getCount() = results?.size ?: if (pages.isEmpty()) 0 else tracks.total
@@ -432,7 +442,7 @@ class PlaylistsScreen(activity: MainActivity) : Screen(activity) {
                 val item = Player.state?.item
                 val active = item != null && item.index == track.index && item.playlistId == shownId
                 val details = listOf(track.artist, track.album).filter { it.isNotEmpty() }.joinToString(" · ")
-                row.bind(track.title, details, track.length, note, active)
+                row.bind(if (Settings.playlistNumbers) numbered(track) else track.title, details, track.length, note, active)
                 if (Settings.showArtwork) shownId?.let { Thumbnails.show(row.icon, it, track, load = results != null || position / PAGE !in stale) }
                 row.icon.invalidateOutline()
             }
