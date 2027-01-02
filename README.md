@@ -50,6 +50,14 @@ computer (a plugin for foobar2000).
 2. Add your music directories in its settings (needed for Folders).
 3. If the phone can't connect, allow port 8890 through the computer's firewall.
 
+Rimokon Server 1.1 or later also has a web interface with the same design. Open `http://localhost:8890` on the computer, or use the
+computer's address on another device, for example `http://192.168.1.5:8890`.
+
+<p>
+  <img src="docs/screenshots/web-playing.png" alt="Playing, in the browser" width="49%">
+  <img src="docs/screenshots/web-recently-added.png" alt="Recently added, in the browser" width="49%">
+</p>
+
 The app also works with the official Beefweb 0.9 or later, but without the Albums, Artists, Genres, Composers,
 Labels, Recently added and Search views, and covers in Folders need some setup. DeaDBeeF has Beefweb as well, but that is untested.
 
