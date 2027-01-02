@@ -89,6 +89,7 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var miniArtist: TextView
     private lateinit var miniButton: ImageView
     private lateinit var topBar: View
+    private lateinit var settingsButton: View
     private lateinit var tabBar: LinearLayout
     private var selected = BarItem.PLAYING
     /** Where to go back to from a screen which isn't in the bar. */
@@ -415,7 +416,9 @@ class MainActivity : Activity(), Player.Listener {
                 isLost = Player.connection == Player.Connection.FAILED
             }
         }
-        topBar.visibility = if (page == null && (isLost || BarItem.SETTINGS !in Settings.barItems)) View.VISIBLE else View.GONE
+        val isInBar = BarItem.SETTINGS in Settings.barItems
+        topBar.visibility = if (page == null && (isLost || !isInBar)) View.VISIBLE else View.GONE
+        settingsButton.visibility = if (isInBar) View.GONE else View.VISIBLE
     }
 
     private fun showSleep() {
@@ -626,6 +629,7 @@ class MainActivity : Activity(), Player.Listener {
         retry = iconButton(R.drawable.ic_refresh, R.string.retry) { Player.reconnect() }
         sleepText = label(13f, R.color.accent)
         sleepButton = iconButton(R.drawable.ic_sleep, R.string.sleep_timer) { chooseSleep(sleepButton) }
+        settingsButton = iconButton(R.drawable.ic_settings, R.string.settings) { settingsScreen.section = null; page = settingsScreen; showScreen() }
         topBar = row {
             setPadding(c.dp(MARGIN), c.dp(4), 0, 0)
             // As wide as its text, but never over the buttons
@@ -633,7 +637,7 @@ class MainActivity : Activity(), Player.Listener {
             put(retry, 48, 48)
             put(sleepText)
             put(sleepButton, 48, 48)
-            put(iconButton(R.drawable.ic_settings, R.string.settings) { settingsScreen.section = null; page = settingsScreen; showScreen() }, 48, 48)
+            put(settingsButton, 48, 48)
         }
         miniCover = CoverView(c)
         miniTitle = label(15f).marquee()
